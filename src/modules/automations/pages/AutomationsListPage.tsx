@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
@@ -35,9 +36,7 @@ import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import AddIcon from "@mui/icons-material/Add";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import DeleteIcon from "@mui/icons-material/Delete";
-import EditIcon from "@mui/icons-material/Edit";
 import SendIcon from "@mui/icons-material/Send";
-import VisibilityIcon from "@mui/icons-material/Visibility";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import BoltIcon from "@mui/icons-material/Bolt";
@@ -47,7 +46,6 @@ import TuneIcon from "@mui/icons-material/Tune";
 import HistoryIcon from "@mui/icons-material/History";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SearchIcon from "@mui/icons-material/Search";
-import RestartAltIcon from "@mui/icons-material/RestartAlt";
 
 import { PageLayout } from "@/shared/components/ui/layout";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
@@ -118,6 +116,7 @@ interface AutomationExecution {
 interface EmailTemplate {
   id: number;
   templateKey: string;
+  senderEmail?: string;
   subject: string;
   htmlContent: string;
   plainTextContent?: string;
@@ -153,6 +152,7 @@ const ACTION_OPTIONS = [
 ];
 
 export default function AutomationsListPage() {
+  const navigate = useNavigate();
   const [currentTab, setCurrentTab] = useState<number>(0);
 
   // Tab 0: Automation Rules & Dashboard
@@ -198,7 +198,7 @@ export default function AutomationsListPage() {
   const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
 
   const [testSendModalOpen, setTestSendModalOpen] = useState<boolean>(false);
-  const [testSendTarget, setTestSendTarget] = useState<EmailTemplate | null>(null);
+  const [testSendTarget] = useState<EmailTemplate | null>(null);
   const [testEmailAddress, setTestEmailAddress] = useState<string>("");
   const [sendingTest, setSendingTest] = useState<boolean>(false);
 
@@ -431,17 +431,6 @@ export default function AutomationsListPage() {
   };
 
   // Actions for Tab 3: Email Templates
-  const handleToggleTemplate = async (id: number) => {
-    try {
-      const res = await http.patch(`/api/v1/email-templates/${id}/toggle`, {});
-      const updated = res.data?.data || res.data;
-      setTemplates((prev) => prev.map((t) => (t.id === id ? { ...t, isActive: updated.isActive } : t)));
-      setSnackbar({ open: true, message: "Template active status updated", severity: "success" });
-    } catch {
-      setSnackbar({ open: true, message: "Failed to toggle template", severity: "error" });
-    }
-  };
-
   const handlePreviewTemplate = async (template: EmailTemplate) => {
     try {
       const res = await http.post(`/api/v1/email-templates/${template.id}/preview`, {});
@@ -453,18 +442,6 @@ export default function AutomationsListPage() {
       setPreviewHtml(template.htmlContent || "<p>Preview unavailable</p>");
       setPreviewTitle(template.subject);
       setPreviewModalOpen(true);
-    }
-  };
-
-  const handleResetTemplate = async (id: number) => {
-    if (!window.confirm("Restore this template back to factory default HTML and variables?")) return;
-    try {
-      const res = await http.post(`/api/v1/email-templates/${id}/reset`, {});
-      const updated = res.data?.data || res.data;
-      setTemplates((prev) => prev.map((t) => (t.id === id ? updated : t)));
-      setSnackbar({ open: true, message: "Template restored to factory default", severity: "success" });
-    } catch {
-      setSnackbar({ open: true, message: "Failed to reset template", severity: "error" });
     }
   };
 
@@ -1099,12 +1076,47 @@ export default function AutomationsListPage() {
           TAB 3: AUTOMATED EMAIL TEMPLATES (ALL 20+ TEMPLATES)
          ========================================================================= */}
       {currentTab === 3 && (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          {/* Centralization Notice Card */}
+          <Card
+            sx={{
+              p: 3.5,
+              borderRadius: "4px",
+              border: `1px solid ${tokens.colors.primary[200]}`,
+              bgcolor: tokens.colors.primary[50] || "#f0fdf4",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 2.5,
+            }}
+          >
+            <Box sx={{ maxWidth: 700 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
+                <MailOutlineIcon sx={{ color: tokens.colors.primary[600], fontSize: 26 }} />
+                <Typography variant="h6" fontWeight={800} color={tokens.colors.secondary[900]}>
+                  Email Templates & Brand Layouts Centralized
+                </Typography>
+              </Box>
+              <Typography variant="body2" color="text.secondary">
+                To prevent duplicated configurations and ensure uniform brand styling, all email templates, custom HTML/CSS header & footer brand layouts, and dedicated dispatcher sender addresses (noreply@, contact@, support@) are centrally managed in System Settings.
+              </Typography>
+            </Box>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={() => navigate("/settings?tab=4")}
+              sx={{ fontWeight: 800, px: 3, py: 1.2, borderRadius: "4px" }}
+            >
+              Configure Templates in Settings
+            </Button>
+          </Card>
+
           {/* Search & Category Filter Toolbar */}
           <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
             <TextField
               size="small"
-              placeholder="Search templates by subject, key, or usage..."
+              placeholder="Search registered templates..."
               value={templateSearch}
               onChange={(e) => setTemplateSearch(e.target.value)}
               sx={{ minWidth: 280, bgcolor: "#fff", "& .MuiOutlinedInput-root": { borderRadius: "3px" } }}
@@ -1158,94 +1170,65 @@ export default function AutomationsListPage() {
                         sx={{
                           p: 1.5,
                           borderRadius: "3px",
-                          bgcolor: tpl.isActive ? "#f0fdf4" : "#f1f5f9",
-                          color: tpl.isActive ? "#16a34a" : "#94a3b8",
-                          display: "flex",
+                          bgcolor: tpl.isActive ? `${tokens.colors.primary[50]}` : "#f1f5f9",
+                          color: tpl.isActive ? tokens.colors.primary[600] : tokens.colors.secondary[400],
                         }}
                       >
                         <MailOutlineIcon />
                       </Box>
                       <Box>
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 0.5, flexWrap: "wrap" }}>
-                          <Typography variant="h6" fontWeight={800} color={tokens.colors.secondary[900]} sx={{ fontSize: "1.05rem" }}>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 0.5 }}>
+                          <Typography variant="subtitle1" fontWeight={800} color={tokens.colors.secondary[900]}>
                             {tpl.subject || tpl.templateKey}
                           </Typography>
                           <Chip
                             label={tpl.templateKey}
                             size="small"
-                            sx={{ fontWeight: 800, fontFamily: "monospace", fontSize: "0.72rem", bgcolor: "#f8fafc", borderRadius: "3px" }}
+                            sx={{ fontFamily: "monospace", fontSize: "0.72rem", fontWeight: 700 }}
                           />
                           <Chip
-                            label={tpl.isActive ? "Active" : "Disabled"}
+                            label={tpl.senderEmail || "noreply@webliix.com"}
+                            size="small"
+                            variant="outlined"
+                            color={
+                              tpl.senderEmail === "contact@webliix.com"
+                                ? "primary"
+                                : tpl.senderEmail === "support@webliix.com"
+                                ? "info"
+                                : "default"
+                            }
+                            sx={{ fontWeight: 700, fontSize: "0.72rem" }}
+                          />
+                          <Chip
+                            label={tpl.isActive ? "ACTIVE" : "INACTIVE"}
                             size="small"
                             color={tpl.isActive ? "success" : "default"}
-                            sx={{ fontWeight: 800, fontSize: "0.72rem", borderRadius: "3px" }}
+                            sx={{ fontWeight: 800, fontSize: "0.68rem" }}
                           />
                         </Box>
-
-                        {tpl.description && (
-                          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                            {tpl.description}
-                          </Typography>
-                        )}
-
-                        {tpl.sampleVariables && (
-                          <Typography variant="caption" sx={{ color: "#64748b", fontFamily: "monospace", display: "block" }}>
-                            <strong>Available Placeholders:</strong> {tpl.sampleVariables}
-                          </Typography>
-                        )}
+                        <Typography variant="body2" color="text.secondary">
+                          {tpl.description || "System automated notification format"}
+                        </Typography>
                       </Box>
                     </Box>
 
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-                      <Tooltip title="Preview Rendered HTML">
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          startIcon={<VisibilityIcon />}
-                          onClick={() => handlePreviewTemplate(tpl)}
-                          sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.8rem", borderRadius: "3px" }}
-                        >
-                          Preview
-                        </Button>
-                      </Tooltip>
-
-                      <Tooltip title="Send Live Test Email">
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="secondary"
-                          startIcon={<SendIcon />}
-                          onClick={() => {
-                            setTestSendTarget(tpl);
-                            setTestSendModalOpen(true);
-                          }}
-                          sx={{ textTransform: "none", fontWeight: 700, fontSize: "0.8rem", borderRadius: "3px" }}
-                        >
-                          Send Test
-                        </Button>
-                      </Tooltip>
-
-                      <Tooltip title="Edit Subject & HTML Body">
-                        <IconButton
-                          size="small"
-                          onClick={() => {
-                            setEditingTemplate({ ...tpl });
-                            setEditTemplateModalOpen(true);
-                          }}
-                          sx={{ color: tokens.colors.secondary[700] }}
-                        >
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Tooltip title="Reset to Factory Default">
-                        <IconButton size="small" onClick={() => handleResetTemplate(tpl.id)} sx={{ color: tokens.colors.secondary[500] }}>
-                          <RestartAltIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Switch checked={tpl.isActive} onChange={() => handleToggleTemplate(tpl.id)} color="primary" />
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => handlePreviewTemplate(tpl)}
+                        sx={{ borderRadius: "3px", fontWeight: 700 }}
+                      >
+                        Preview
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        onClick={() => navigate("/settings?tab=4")}
+                        sx={{ borderRadius: "3px", fontWeight: 700 }}
+                      >
+                        Edit in Settings
+                      </Button>
                     </Box>
                   </CardContent>
                 </Card>

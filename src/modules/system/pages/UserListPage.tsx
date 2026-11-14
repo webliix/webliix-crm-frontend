@@ -54,7 +54,11 @@ import { RolesPermissionsManager } from "../components/RolesPermissionsManager";
 
 export default function UserListPage() {
   const currentUser = useAppSelector(selectUser);
-  const isSuperAdmin = currentUser?.roles?.includes("SUPER_ADMIN");
+  const isSuperAdmin = Boolean(
+    currentUser?.roles?.some(
+      (r) => r.toUpperCase() === "SUPER_ADMIN" || r.toUpperCase() === "ROLE_SUPER_ADMIN"
+    )
+  );
 
   const [mainSection, setMainSection] = useState<"users" | "roles">("users");
 
@@ -178,9 +182,14 @@ export default function UserListPage() {
   };
 
   const getPrimaryRole = (roles?: string[]) => {
-    const rawRole = roles?.[0] || "USER";
-    const cleanRole = rawRole.startsWith("ROLE_") ? rawRole.substring(5) : rawRole;
-    return cleanRole.toUpperCase();
+    if (!roles || roles.length === 0) return "USER";
+    const normalized = roles.map((r) => (r.startsWith("ROLE_") ? r.substring(5) : r).toUpperCase());
+    if (normalized.includes("SUPER_ADMIN")) return "SUPER_ADMIN";
+    if (normalized.includes("ADMIN")) return "ADMIN";
+    if (normalized.includes("HR")) return "HR";
+    if (normalized.includes("EMPLOYEE")) return "EMPLOYEE";
+    if (normalized.includes("CLIENT") || normalized.includes("CUSTOMER")) return "USER";
+    return normalized[0] || "USER";
   };
 
   const getRoleChip = (roles: string[]) => {

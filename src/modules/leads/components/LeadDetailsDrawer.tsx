@@ -21,6 +21,7 @@ import { useConvertLead } from "@/modules/leads/hooks/useConvertLead";
 import type { LeadResponse } from "@/api/generated";
 import { formatCurrency, formatDate } from "@/shared/utils/formatters";
 import { tokens } from "@/theme/tokens";
+import { SendLeadEmailDialog } from "./SendLeadEmailDialog";
 
 interface Props {
   id?: number | null;
@@ -33,6 +34,7 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
   const convertMutation = useConvertLead();
   const [convertModalOpen, setConvertModalOpen] = useState(false);
   const [clientPassword, setClientPassword] = useState("");
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
   const { data, isLoading, isError } = useLead(id ?? 0);
   const lead: (LeadResponse & { converted?: boolean; convertedAt?: string }) | undefined =
     (data as any)?.data ?? ((data as any)?.id ? (data as any) : undefined);
@@ -66,15 +68,6 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
       `Hello ${leadName}, thank you for contacting Webliix! We received your project inquiry regarding "${lead.requirements || "our enterprise solutions"}". We would love to discuss your specific requirements and next steps.`
     );
     window.open(`https://wa.me/${cleanPhone}?text=${text}`, "_blank");
-  };
-
-  const handleOpenEmail = () => {
-    if (!lead?.email) return;
-    const subject = encodeURIComponent(`Webliix Solutions – Regarding your project inquiry`);
-    const body = encodeURIComponent(
-      `Hello ${lead.contactPerson || lead.companyName || ""},\n\nThank you for reaching out to Webliix regarding:\n"${lead.requirements || ""}"\n\nOur solutions team is reviewing your project details. When would be a good time for a quick 15-minute discovery call to discuss your exact requirements?\n\nBest regards,\nWebliix Team\nhttps://webliix.com`
-    );
-    window.location.href = `mailto:${lead.email}?subject=${subject}&body=${body}`;
   };
 
   return (
@@ -166,8 +159,7 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
             <AppButton
               appVariant="secondary"
               startIcon={<EmailOutlinedIcon sx={{ fontSize: 18 }} />}
-              onClick={handleOpenEmail}
-              disabled={!lead.email}
+              onClick={() => setEmailModalOpen(true)}
             >
               Send Email
             </AppButton>
@@ -322,6 +314,13 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
           </Box>
         </Box>
       )}
+
+      {/* Branded Lead Email Dialog */}
+      <SendLeadEmailDialog
+        open={emailModalOpen}
+        onClose={() => setEmailModalOpen(false)}
+        lead={lead}
+      />
     </AppDrawer>
   );
 }

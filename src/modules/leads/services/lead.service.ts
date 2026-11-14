@@ -1,6 +1,15 @@
 import { http } from "@/shared/services/http";
 import type { CreateLeadRequest, ApiResponsePageLeadResponse, ApiResponseLeadResponse, ApiResponseVoid } from "@/api/generated";
 
+export interface SendLeadEmailPayload {
+  recipientEmail?: string;
+  recipientName?: string;
+  subject: string;
+  message: string;
+  ctaText?: string;
+  ctaUrl?: string;
+}
+
 export const leadService = {
   async getAll(page = 0, size = 20): Promise<ApiResponsePageLeadResponse> {
     const res = await http.get("/api/v1/leads", { params: { page, size } });
@@ -36,5 +45,13 @@ export const leadService = {
     const res = await http.post(`/api/v1/leads/${id}/convert`, password ? { password } : {});
     return res.data;
   },
-};
 
+  async sendEmail(id?: number | null, data?: SendLeadEmailPayload): Promise<ApiResponseVoid> {
+    if (id) {
+      const res = await http.post(`/api/v1/leads/${id}/send-email`, data);
+      return res.data;
+    }
+    const res = await http.post("/api/v1/leads/send-email", data);
+    return res.data;
+  },
+};

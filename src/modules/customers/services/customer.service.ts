@@ -85,4 +85,15 @@ export const customerService = {
   ): Promise<void> {
     await http.post(`/api/v1/customers/${customerId}/send-email`, payload);
   },
+
+  async broadcastEmail(payload: {
+    subject: string;
+    message: string;
+    templateKey?: string;
+    ctaText?: string;
+    ctaUrl?: string;
+  }): Promise<number> {
+    const res = await http.post(`/api/v1/customers/broadcast-email`, payload);
+    return res.data?.data ?? 0;
+  },
 };

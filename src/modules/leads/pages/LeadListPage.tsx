@@ -12,10 +12,12 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
 import ContactMailOutlinedIcon from "@mui/icons-material/ContactMailOutlined";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
+import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
 import { PageLayout } from "@/shared/components/ui/layout";
 import { LeadTable } from "@/modules/leads/components/LeadTable";
 import { useLeads } from "@/modules/leads/hooks/useLeads";
 import { LeadDetailsDrawer } from "@/modules/leads/components/LeadDetailsDrawer";
+import { SendLeadEmailDialog } from "@/modules/leads/components/SendLeadEmailDialog";
 import { useNavigate } from "react-router-dom";
 import { ActionGuard } from "@/shared/components/rbac/ActionGuard";
 import { permissions } from "@/shared/rbac/permissions";
@@ -25,6 +27,7 @@ export default function LeadListPage() {
   const leads = rows ?? [];
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [directEmailOpen, setDirectEmailOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
   const navigate = useNavigate();
 
@@ -65,16 +68,26 @@ export default function LeadListPage() {
         { label: "Leads" },
       ]}
       actions={
-        <ActionGuard permission={permissions.leads.create}>
+        <Box sx={{ display: "flex", gap: 1.5, alignItems: "center" }}>
           <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => navigate("/leads/create")}
+            variant="outlined"
+            startIcon={<EmailOutlinedIcon />}
+            onClick={() => setDirectEmailOpen(true)}
             sx={{ fontWeight: "bold" }}
           >
-            Create New Lead
+            Send Email
           </Button>
-        </ActionGuard>
+          <ActionGuard permission={permissions.leads.create}>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => navigate("/leads/create")}
+              sx={{ fontWeight: "bold" }}
+            >
+              Create New Lead
+            </Button>
+          </ActionGuard>
+        </Box>
       }
     >
       {/* Metrics Row */}
@@ -212,6 +225,7 @@ export default function LeadListPage() {
       />
 
       <LeadDetailsDrawer id={selectedId ?? undefined} open={drawerOpen} onClose={handleClose} />
+      <SendLeadEmailDialog open={directEmailOpen} onClose={() => setDirectEmailOpen(false)} />
     </PageLayout>
   );
 }

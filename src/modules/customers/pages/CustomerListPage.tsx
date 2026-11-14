@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Box from "@mui/material/Box";
 import AddIcon from "@mui/icons-material/Add";
+import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
 import { PageLayout } from "@/shared/components/ui/layout";
 import { AppButton } from "@/shared/components/ui/button";
 import { LoadingScreen, ErrorState } from "@/shared/components/ui/feedback";
@@ -10,6 +11,7 @@ import {
   CustomerDetailsDrawer,
   CustomerCreateDrawer,
   CustomerEditDrawer,
+  BroadcastClientsEmailDialog,
 } from "../components";
 import { useCustomers } from "../hooks/useCustomers";
 import { useNavigate } from "react-router-dom";
@@ -24,6 +26,7 @@ export default function CustomerListPage() {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
 
   const handleOpenDetails = (customerId: number) => {
     setSelectedCustomerId(customerId);
@@ -80,13 +83,22 @@ export default function CustomerListPage() {
         { label: "Clients" },
       ]}
       actions={
-        <AppButton
-          appVariant="primary"
-          startIcon={<AddIcon sx={{ fontSize: 18 }} />}
-          onClick={() => setIsCreateOpen(true)}
-        >
-          Onboard Client
-        </AppButton>
+        <Box sx={{ display: "flex", gap: 1.5 }}>
+          <AppButton
+            appVariant="secondary"
+            startIcon={<CampaignOutlinedIcon sx={{ fontSize: 18 }} />}
+            onClick={() => setIsBroadcastOpen(true)}
+          >
+            Broadcast to All Clients
+          </AppButton>
+          <AppButton
+            appVariant="primary"
+            startIcon={<AddIcon sx={{ fontSize: 18 }} />}
+            onClick={() => setIsCreateOpen(true)}
+          >
+            Onboard Client
+          </AppButton>
+        </Box>
       }
     >
       <Box sx={{ display: "grid", gap: 3 }}>
@@ -117,6 +129,13 @@ export default function CustomerListPage() {
         customer={editingCustomer}
         open={isEditOpen}
         onClose={handleCloseEdit}
+      />
+
+      {/* Broadcast Clients Email Dialog */}
+      <BroadcastClientsEmailDialog
+        open={isBroadcastOpen}
+        onClose={() => setIsBroadcastOpen(false)}
+        totalClientsCount={customers.length}
       />
     </PageLayout>
   );

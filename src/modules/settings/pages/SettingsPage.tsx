@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
@@ -26,6 +27,13 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import Tooltip from "@mui/material/Tooltip";
 import CircularProgress from "@mui/material/CircularProgress";
+import Select from "@mui/material/Select";
+import MenuItem from "@mui/material/MenuItem";
+import Accordion from "@mui/material/Accordion";
+import AccordionSummary from "@mui/material/AccordionSummary";
+import AccordionDetails from "@mui/material/AccordionDetails";
+import InputLabel from "@mui/material/InputLabel";
+import FormControl from "@mui/material/FormControl";
 
 import SettingsIcon from "@mui/icons-material/Settings";
 import PaymentIcon from "@mui/icons-material/Payment";
@@ -39,6 +47,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import SendIcon from "@mui/icons-material/Send";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 
 import { PageLayout } from "@/shared/components/ui/layout";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
@@ -65,6 +74,11 @@ interface BillingPlan {
   isActive: boolean;
 }
 
+interface GlobalEmailLayout {
+  headerHtml: string;
+  footerHtml: string;
+}
+
 interface EmailTemplateItem {
   id: number;
   templateKey: string;
@@ -74,6 +88,9 @@ interface EmailTemplateItem {
   isActive: boolean;
   description?: string;
   sampleVariables?: string;
+  senderEmail?: string;
+  headerHtml?: string;
+  footerHtml?: string;
   version: number;
   updatedAt?: string;
 }
@@ -95,7 +112,10 @@ interface NotificationRulesConfig {
 }
 
 export default function SettingsPage() {
-  const [tabIndex, setTabIndex] = useState(0);
+  const [searchParams] = useSearchParams();
+  const initialTabParam = searchParams.get("tab");
+  const initialTab = initialTabParam ? parseInt(initialTabParam, 10) : 0;
+  const [tabIndex, setTabIndex] = useState(!isNaN(initialTab) && initialTab >= 0 && initialTab <= 5 ? initialTab : 0);
   const [loading, setLoading] = useState(true);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
@@ -123,6 +143,14 @@ export default function SettingsPage() {
   const [editHtmlContent, setEditHtmlContent] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [editSenderEmail, setEditSenderEmail] = useState("noreply@webliix.com");
+  const [editHeaderHtml, setEditHeaderHtml] = useState("");
+  const [editFooterHtml, setEditFooterHtml] = useState("");
+
+  // Global Email Brand Layout (Header & Footer)
+  const [globalLayout, setGlobalLayout] = useState<GlobalEmailLayout>({ headerHtml: "", footerHtml: "" });
+  const [savingLayout, setSavingLayout] = useState(false);
+  const [layoutSuccess, setLayoutSuccess] = useState(false);
 
   // Preview & Test Send Modals
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
@@ -179,11 +207,19 @@ export default function SettingsPage() {
   const fetchEmailTemplates = async () => {
     setLoadingTemplates(true);
     try {
-      const res = await http.get("/api/v1/email-templates");
-      const list = res.data?.data || [];
-      setEmailTemplates(list);
+      const [templatesRes, layoutRes] = await Promise.allSettled([
+        http.get("/api/v1/email-templates"),
+        http.get("/api/v1/email-templates/global-layout"),
+      ]);
+
+      if (templatesRes.status === "fulfilled" && templatesRes.value.data?.data) {
+        setEmailTemplates(templatesRes.value.data.data);
+      }
+      if (layoutRes.status === "fulfilled" && layoutRes.value.data?.data) {
+        setGlobalLayout(layoutRes.value.data.data);
+      }
     } catch (err) {
-      console.error("Failed to fetch email templates:", err);
+      console.error("Failed to fetch email templates or global layout:", err);
     } finally {
       setLoadingTemplates(false);
     }
@@ -233,7 +269,27 @@ export default function SettingsPage() {
     setEditSubject(tmpl.subject);
     setEditHtmlContent(tmpl.htmlContent);
     setEditDescription(tmpl.description || "");
+    setEditSenderEmail(tmpl.senderEmail || "noreply@webliix.com");
+    setEditHeaderHtml(tmpl.headerHtml || "");
+    setEditFooterHtml(tmpl.footerHtml || "");
     setEditModalOpen(true);
+  };
+
+    const handleSaveGlobalLayout = async () => {
+    setSavingLayout(true);
+    setLayoutSuccess(false);
+    try {
+      const res = await http.put("/api/v1/email-templates/global-layout", globalLayout);
+      if (res.data?.data) {
+        setGlobalLayout(res.data.data);
+      }
+      setLayoutSuccess(true);
+      setTimeout(() => setLayoutSuccess(false), 4000);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Failed to save global layout.");
+    } finally {
+      setSavingLayout(false);
+    }
   };
 
   const handleSaveTemplate = async () => {
@@ -244,6 +300,9 @@ export default function SettingsPage() {
         subject: editSubject,
         htmlContent: editHtmlContent,
         description: editDescription,
+        senderEmail: editSenderEmail,
+        headerHtml: editHeaderHtml.trim() ? editHeaderHtml : null,
+        footerHtml: editFooterHtml.trim() ? editFooterHtml : null,
         isActive: selectedTemplate.isActive,
       });
       const updated = res.data?.data;
@@ -633,7 +692,74 @@ export default function SettingsPage() {
 
           {/* Tab 4: Email Templates & Formats */}
           {tabIndex === 4 && (
-            <Card variant="outlined" sx={{ borderRadius: 2 }}>
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              {/* Centralized Global Email Brand Layout (Header & Footer) */}
+              <Card variant="outlined" sx={{ borderRadius: 2 }}>
+                <CardContent sx={{ p: 3.5 }}>
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 2, mb: 2.5 }}>
+                    <Box>
+                      <Typography variant="h6" fontWeight="bold" color="text.primary">
+                        Global Email Brand Layout (Header & Footer)
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Centralized HTML & CSS wrapping for all automated transactional, notification, and custom broadcast emails.
+                      </Typography>
+                    </Box>
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      onClick={handleSaveGlobalLayout}
+                      disabled={savingLayout}
+                      startIcon={savingLayout ? <CircularProgress size={16} /> : <SaveIcon />}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      {savingLayout ? "Saving..." : "Save Global Header & Footer"}
+                    </Button>
+                  </Box>
+
+                  {layoutSuccess && (
+                    <Alert severity="success" sx={{ mb: 2 }}>
+                      Global email header and footer branding layout saved successfully!
+                    </Alert>
+                  )}
+
+                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2.5 }}>
+                    <Box>
+                      <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.5 }}>
+                        Global Brand Header HTML & CSS
+                      </Typography>
+                      <TextField
+                        fullWidth
+                        multiline
+                        rows={6}
+                        value={globalLayout.headerHtml}
+                        onChange={(e) => setGlobalLayout((prev) => ({ ...prev, headerHtml: e.target.value }))}
+                        placeholder="<!-- Global Header HTML/CSS -->"
+                        sx={{ "& .MuiInputBase-input": { fontFamily: "monospace", fontSize: "0.8rem" } }}
+                        helperText="Appears before every email body (brand logo, outer container, styling)."
+                      />
+                    </Box>
+                    <Box>
+                      <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.5 }}>
+                        Global Brand Footer HTML & CSS
+                      </Typography>
+                      <TextField
+                        fullWidth
+                        multiline
+                        rows={6}
+                        value={globalLayout.footerHtml}
+                        onChange={(e) => setGlobalLayout((prev) => ({ ...prev, footerHtml: e.target.value }))}
+                        placeholder="<!-- Global Footer HTML/CSS -->"
+                        sx={{ "& .MuiInputBase-input": { fontFamily: "monospace", fontSize: "0.8rem" } }}
+                        helperText="Appears after every email body (copyright, unsubscribe, contact links)."
+                      />
+                    </Box>
+                  </Box>
+                </CardContent>
+              </Card>
+
+              {/* Master Email Templates Catalog */}
+              <Card variant="outlined" sx={{ borderRadius: 2 }}>
               <CardContent sx={{ p: 4 }}>
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2, mb: 3 }}>
                   <Box>
@@ -668,6 +794,7 @@ export default function SettingsPage() {
                       <TableHead sx={{ bgcolor: "action.hover" }}>
                         <TableRow>
                           <TableCell sx={{ fontWeight: 700 }}>Template Identifier</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Sender / Dispatcher</TableCell>
                           <TableCell sx={{ fontWeight: 700 }}>Subject Line</TableCell>
                           <TableCell sx={{ fontWeight: 700 }}>Description / Trigger</TableCell>
                           <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
@@ -679,6 +806,21 @@ export default function SettingsPage() {
                           <TableRow key={tmpl.id} hover>
                             <TableCell sx={{ fontWeight: 700 }}>
                               <Chip label={tmpl.templateKey} size="small" variant="outlined" color="primary" sx={{ fontWeight: 700 }} />
+                            </TableCell>
+                            <TableCell>
+                              <Chip
+                                label={tmpl.senderEmail || "noreply@webliix.com"}
+                                size="small"
+                                variant="outlined"
+                                color={
+                                  tmpl.senderEmail === "contact@webliix.com"
+                                    ? "primary"
+                                    : tmpl.senderEmail === "support@webliix.com"
+                                    ? "info"
+                                    : "default"
+                                }
+                                sx={{ fontWeight: 700, fontSize: "0.75rem" }}
+                              />
                             </TableCell>
                             <TableCell sx={{ maxWidth: 280, fontWeight: 600 }}>
                               {tmpl.subject}
@@ -724,6 +866,7 @@ export default function SettingsPage() {
                 )}
               </CardContent>
             </Card>
+            </Box>
           )}
 
           {/* Tab 5: Notification & Email Dispatch Rules */}
@@ -895,6 +1038,26 @@ export default function SettingsPage() {
           Edit Email Template — {selectedTemplate?.templateKey}
         </DialogTitle>
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
+          <FormControl fullWidth size="small">
+            <InputLabel id="sender-email-label">Sender / Dispatcher Address</InputLabel>
+            <Select
+              labelId="sender-email-label"
+              value={editSenderEmail}
+              label="Sender / Dispatcher Address"
+              onChange={(e: any) => setEditSenderEmail(e.target.value)}
+            >
+              <MenuItem value="noreply@webliix.com">
+                noreply@webliix.com (Automated Notifications, Invoices, Security, System Alerts)
+              </MenuItem>
+              <MenuItem value="contact@webliix.com">
+                contact@webliix.com (Direct Client Messaging, Broadcasts & Company Outreach)
+              </MenuItem>
+              <MenuItem value="support@webliix.com">
+                support@webliix.com (Customer Support, Ticketing, Helpdesk & Inquiries)
+              </MenuItem>
+            </Select>
+          </FormControl>
+
           <TextField
             fullWidth
             required
@@ -926,7 +1089,7 @@ export default function SettingsPage() {
             fullWidth
             required
             multiline
-            rows={14}
+            rows={12}
             label="HTML Body & Formatting Code"
             value={editHtmlContent}
             onChange={(e) => setEditHtmlContent(e.target.value)}
@@ -934,6 +1097,37 @@ export default function SettingsPage() {
               "& .MuiInputBase-input": { fontFamily: "monospace", fontSize: "0.8125rem" },
             }}
           />
+
+          <Accordion variant="outlined" sx={{ borderRadius: 1.5 }}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Typography variant="subtitle2" fontWeight={700}>
+                Custom Header & Footer Overrides (Optional)
+              </Typography>
+            </AccordionSummary>
+            <AccordionDetails sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <Typography variant="caption" color="text.secondary">
+                Leave blank to automatically inherit the centralized Global Brand Layout. Enter custom HTML/CSS here only if this specific template requires unique header/footer styling.
+              </Typography>
+              <TextField
+                fullWidth
+                multiline
+                rows={4}
+                label="Custom Header HTML Override"
+                value={editHeaderHtml}
+                onChange={(e) => setEditHeaderHtml(e.target.value)}
+                sx={{ "& .MuiInputBase-input": { fontFamily: "monospace", fontSize: "0.8rem" } }}
+              />
+              <TextField
+                fullWidth
+                multiline
+                rows={4}
+                label="Custom Footer HTML Override"
+                value={editFooterHtml}
+                onChange={(e) => setEditFooterHtml(e.target.value)}
+                sx={{ "& .MuiInputBase-input": { fontFamily: "monospace", fontSize: "0.8rem" } }}
+              />
+            </AccordionDetails>
+          </Accordion>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={() => setEditModalOpen(false)} disabled={savingTemplate} sx={{ fontWeight: 700 }}>
