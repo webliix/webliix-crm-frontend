@@ -52,7 +52,10 @@ export default function LoginPage() {
             }}
           />
           <Typography variant="h5" fontWeight={700} color={tokens.colors.secondary[900]} sx={{ letterSpacing: "-0.015em" }}>
-            Webliix Portal
+            Welcome back to Webliix
+          </Typography>
+          <Typography variant="body2" color={tokens.colors.secondary[500]} sx={{ mt: 0.75 }}>
+            Manage your business operations from one place.
           </Typography>
         </Box>
 

@@ -52,7 +52,7 @@ export const permissions = {
     view: "REPORTS_VIEW",
   },
   reviews: {
-    view: "REPORTS_VIEW",
+    view: "REVIEWS_MANAGE",
   },
   users: {
     view: "USERS_MANAGE",

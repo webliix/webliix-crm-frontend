@@ -23,7 +23,9 @@ import {
   Alert,
   CircularProgress,
   TablePagination,
+  MenuItem,
 } from "@mui/material";
+import { useActiveEmailTemplates } from "@/modules/settings/hooks/useActiveEmailTemplates";
 import SendIcon from "@mui/icons-material/Send";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ToggleOnIcon from "@mui/icons-material/ToggleOn";
@@ -51,6 +53,11 @@ export default function SubscriberListPage() {
   const [broadcastContent, setBroadcastContent] = useState("");
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState<string | null>(null);
+  const {
+    templates: newsletterTemplates,
+    selectedKey: broadcastTemplateKey,
+    setSelectedKey: setBroadcastTemplateKey,
+  } = useActiveEmailTemplates(isBroadcastOpen, "newsletter-broadcast");
 
   const fetchSubscribers = async () => {
     setLoading(true);
@@ -102,6 +109,7 @@ export default function SubscriberListPage() {
       const res = await newsletterApi.sendBroadcast({
         subject: broadcastSubject,
         content: broadcastContent,
+        templateKey: broadcastTemplateKey || "newsletter-broadcast",
       });
       const count = res.data?.data ?? res.data ?? 0;
       setBroadcastResult(`Successfully dispatched broadcast to ${count} active subscribers!`);
@@ -273,6 +281,24 @@ export default function SubscriberListPage() {
             <Alert severity={broadcastResult.startsWith("Error") ? "error" : "success"} sx={{ mb: 2 }}>
               {broadcastResult}
             </Alert>
+          )}
+
+          {newsletterTemplates.length > 0 && (
+            <TextField
+              select
+              label="Email Template (from Settings)"
+              fullWidth
+              value={broadcastTemplateKey}
+              onChange={(e) => setBroadcastTemplateKey(e.target.value)}
+              disabled={sendingBroadcast}
+              sx={{ mb: 2.5, mt: 1 }}
+            >
+              {newsletterTemplates.map((t) => (
+                <MenuItem key={t.id} value={t.templateKey}>
+                  [{t.category}] {t.templateKey} — {t.subject}
+                </MenuItem>
+              ))}
+            </TextField>
           )}
 
           <TextField

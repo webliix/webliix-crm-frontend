@@ -3,12 +3,14 @@ import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Alert from "@mui/material/Alert";
 import Chip from "@mui/material/Chip";
+import MenuItem from "@mui/material/MenuItem";
 import CircularProgress from "@mui/material/CircularProgress";
 import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
 import SendIcon from "@mui/icons-material/Send";
 import { AppDialog } from "@/shared/components/ui/dialog";
 import { AppButton } from "@/shared/components/ui/button";
 import { AppTextField } from "@/shared/components/ui/form";
+import { useActiveEmailTemplates } from "@/modules/settings/hooks/useActiveEmailTemplates";
 import { leadService } from "../services/lead.service";
 import { tokens } from "@/theme/tokens";
 import type { LeadResponse } from "@/api/generated";
@@ -35,6 +37,12 @@ export function SendLeadEmailDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const {
+    templates: crmTemplates,
+    selectedKey: templateKey,
+    setSelectedKey: setTemplateKey,
+    activeTemplate,
+  } = useActiveEmailTemplates(open, "lead-direct-message");
 
   useEffect(() => {
     if (open) {
@@ -52,6 +60,21 @@ export function SendLeadEmailDialog({
       setSentSuccess(false);
     }
   }, [lead, open]);
+
+  const handleTemplateSelect = (nextKey: string) => {
+    setTemplateKey(nextKey);
+    const chosen = crmTemplates.find((t) => t.templateKey === nextKey);
+    if (chosen && chosen.subject && !chosen.subject.includes("{{SUBJECT}}")) {
+      const name = recipientName || lead?.contactPerson || lead?.companyName || "Valued Client";
+      setSubject(
+        chosen.subject
+          .replace(/\{\{NAME\}\}/gi, name)
+          .replace(/\{\{LEAD_NAME\}\}/gi, name)
+          .replace(/\{\{CLIENT_NAME\}\}/gi, name)
+          .replace(/\{\{COMPANY_NAME\}\}/gi, lead?.companyName || name)
+      );
+    }
+  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +102,7 @@ export function SendLeadEmailDialog({
         message: message.trim(),
         ctaText: ctaText.trim() || undefined,
         ctaUrl: ctaUrl.trim() || undefined,
+        templateKey: templateKey || "lead-direct-message",
       });
       setSentSuccess(true);
       setTimeout(() => {
@@ -151,7 +175,7 @@ export function SendLeadEmailDialog({
             Dispatching From:
           </Typography>
           <Chip
-            label="contact@webliix.com (Official Webliix Brand)"
+            label={activeTemplate?.senderEmail ? `${activeTemplate.senderEmail} (${activeTemplate.senderName || "Settings Template"})` : "contact@webliix.com (Settings Template)"}
             size="small"
             sx={{
               bgcolor: tokens.colors.primary.main,
@@ -161,6 +185,23 @@ export function SendLeadEmailDialog({
             }}
           />
         </Box>
+
+        {crmTemplates.length > 0 && (
+          <AppTextField
+            label="Email Template (from Settings)"
+            select
+            fullWidth
+            value={templateKey}
+            onChange={(e) => handleTemplateSelect(e.target.value)}
+            disabled={loading || sentSuccess}
+          >
+            {crmTemplates.map((t) => (
+              <MenuItem key={t.id} value={t.templateKey}>
+                [{t.category}] {t.templateKey} — {t.subject}
+              </MenuItem>
+            ))}
+          </AppTextField>
+        )}
 
         {/* Recipient Email & Name row */}
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>

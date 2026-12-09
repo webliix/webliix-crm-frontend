@@ -81,7 +81,14 @@ export const customerService = {
 
   async sendEmail(
     customerId: number,
-    payload: { subject: string; message: string; recipientEmail?: string }
+    payload: {
+      subject: string;
+      message: string;
+      recipientEmail?: string;
+      templateKey?: string;
+      ctaText?: string;
+      ctaUrl?: string;
+    }
   ): Promise<void> {
     await http.post(`/api/v1/customers/${customerId}/send-email`, payload);
   },

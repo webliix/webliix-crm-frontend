@@ -28,15 +28,21 @@ export interface CreateReviewPayload {
   platformUrl?: string;
   serviceUsed?: string;
   publishConsent?: boolean;
+  approved?: boolean;
+  featured?: boolean;
 }
 
 export const reviewApi = {
-  getAllReviews(page = 0, size = 20) {
+  getAllReviews(page = 0, size = 100) {
     return http.get("/api/v1/reviews", { params: { page, size } });
   },
 
   createReview(data: CreateReviewPayload) {
     return http.post("/api/v1/reviews", data);
+  },
+
+  updateReview(id: number, data: CreateReviewPayload) {
+    return http.put(`/api/v1/reviews/${id}`, data);
   },
 
   toggleApproved(id: number) {

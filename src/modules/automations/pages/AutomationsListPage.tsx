@@ -116,6 +116,7 @@ interface AutomationExecution {
 interface EmailTemplate {
   id: number;
   templateKey: string;
+  category?: string;
   senderEmail?: string;
   subject: string;
   htmlContent: string;
@@ -506,12 +507,7 @@ export default function AutomationsListPage() {
 
     if (!matchesSearch) return false;
     if (templateCategoryFilter === "ALL") return true;
-    if (templateCategoryFilter === "BILLING") return tpl.templateKey.includes("invoice") || tpl.templateKey.includes("quotation");
-    if (templateCategoryFilter === "SUPPORT") return tpl.templateKey.includes("ticket");
-    if (templateCategoryFilter === "AUTH") return tpl.templateKey.includes("otp") || tpl.templateKey.includes("password");
-    if (templateCategoryFilter === "ONBOARDING") return tpl.templateKey.includes("welcome");
-    if (templateCategoryFilter === "HR") return tpl.templateKey.includes("payroll") || tpl.templateKey.includes("employee");
-    return true;
+    return (tpl.category || "AUTOMATED") === templateCategoryFilter;
   });
 
   return (
@@ -1130,7 +1126,7 @@ export default function AutomationsListPage() {
             />
 
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-              {["ALL", "BILLING", "SUPPORT", "AUTH", "ONBOARDING", "HR"].map((cat) => (
+              {["ALL", "AUTOMATED", "SUPPORT", "MANUAL", "NOTIFICATION"].map((cat) => (
                 <Chip
                   key={cat}
                   label={cat}

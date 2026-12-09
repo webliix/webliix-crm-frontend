@@ -64,6 +64,22 @@ export function createLeadColumns(handlers?: {
       render: (val) => {
         const sourceStr = val ? String(val).replace(/_/g, " ") : "WEBSITE";
         const isWebsite = String(val).toUpperCase() === "WEBSITE";
+        const isVeytable = String(val).toUpperCase() === "VEYTABLE";
+        
+        let bgcolor = tokens.colors.secondary[100];
+        let color = tokens.colors.secondary[700];
+        let borderColor = tokens.colors.secondary[200];
+
+        if (isVeytable) {
+          bgcolor = "#e0f2fe";
+          color = "#0369a1";
+          borderColor = "#bae6fd";
+        } else if (isWebsite) {
+          bgcolor = tokens.colors.primary[50];
+          color = tokens.colors.primary[700];
+          borderColor = tokens.colors.primary[200];
+        }
+
         return (
           <Typography
             variant="caption"
@@ -71,10 +87,10 @@ export function createLeadColumns(handlers?: {
               px: 1,
               py: 0.25,
               borderRadius: tokens.borderRadius.sm,
-              fontWeight: 600,
-              bgcolor: isWebsite ? tokens.colors.primary[50] : tokens.colors.secondary[100],
-              color: isWebsite ? tokens.colors.primary[700] : tokens.colors.secondary[700],
-              border: `1px solid ${isWebsite ? tokens.colors.primary[200] : tokens.colors.secondary[200]}`,
+              fontWeight: 700,
+              bgcolor,
+              color,
+              border: `1px solid ${borderColor}`,
               display: "inline-block",
             }}
           >

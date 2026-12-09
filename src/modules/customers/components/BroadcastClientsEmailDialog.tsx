@@ -10,6 +10,7 @@ import SendIcon from "@mui/icons-material/Send";
 import { AppDialog } from "@/shared/components/ui/dialog";
 import { AppButton } from "@/shared/components/ui/button";
 import { AppTextField } from "@/shared/components/ui/form";
+import { useActiveEmailTemplates } from "@/modules/settings/hooks/useActiveEmailTemplates";
 import { customerService } from "../services/customer.service";
 import { tokens } from "@/theme/tokens";
 
@@ -28,7 +29,12 @@ export function BroadcastClientsEmailDialog({
 }: BroadcastClientsEmailDialogProps) {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [templateKey, setTemplateKey] = useState("client-broadcast");
+  const {
+    templates: crmTemplates,
+    selectedKey: templateKey,
+    setSelectedKey: setTemplateKey,
+    activeTemplate,
+  } = useActiveEmailTemplates(open, "client-broadcast");
   const [ctaText, setCtaText] = useState("Access Client Portal");
   const [ctaUrl, setCtaUrl] = useState("https://login.webliix.com");
   const [loading, setLoading] = useState(false);
@@ -136,25 +142,35 @@ export function BroadcastClientsEmailDialog({
             <Typography variant="caption" fontWeight={800} color="#475569" sx={{ textTransform: "uppercase" }}>
               Dispatcher Specifications
             </Typography>
-            <Chip label="Sender: contact@webliix.com" size="small" color="primary" sx={{ fontWeight: 700, fontSize: "0.75rem" }} />
+            <Chip
+              label={`Sender: ${activeTemplate?.senderEmail || "contact@webliix.com"}`}
+              size="small"
+              color="primary"
+              sx={{ fontWeight: 700, fontSize: "0.75rem" }}
+            />
           </Box>
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.5 }}>
-            Automated notifications (invoices, updates, system alerts) are sent via <strong>noreply@webliix.com</strong>.
-            Broadcast and direct communications are sent via <strong>contact@webliix.com</strong> with corporate headers and footers.
+            Rendered using the selected template and category/global header &amp; footer configured in System Settings.
           </Typography>
         </Box>
 
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr" }, gap: 2 }}>
           <AppTextField
-            label="Template Structure"
+            label="Template Structure (from Settings)"
             select
             fullWidth
             value={templateKey}
             onChange={(e) => setTemplateKey(e.target.value)}
           >
-            <MenuItem value="client-broadcast">Standard Client Broadcast (Headline + Body + CTA)</MenuItem>
-            <MenuItem value="client-direct-message">Direct Client Letterhead</MenuItem>
-            <MenuItem value="system-notification">General Platform Announcement</MenuItem>
+            {crmTemplates.length > 0 ? (
+              crmTemplates.map((t) => (
+                <MenuItem key={t.id} value={t.templateKey}>
+                  [{t.category}] {t.templateKey} — {t.description || t.subject}
+                </MenuItem>
+              ))
+            ) : (
+              <MenuItem value="client-broadcast">client-broadcast</MenuItem>
+            )}
           </AppTextField>
 
           <AppTextField

@@ -12,6 +12,7 @@ export interface NewsletterSubscriber {
 export interface NewsletterBroadcastRequest {
   subject: string;
   content: string;
+  templateKey?: string;
 }
 
 export const newsletterApi = {

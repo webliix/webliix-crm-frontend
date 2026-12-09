@@ -8,6 +8,7 @@ export interface SendLeadEmailPayload {
   message: string;
   ctaText?: string;
   ctaUrl?: string;
+  templateKey?: string;
 }
 
 export const leadService = {

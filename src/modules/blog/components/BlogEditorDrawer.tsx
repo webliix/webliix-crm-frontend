@@ -475,15 +475,23 @@ export function BlogEditorDrawer({ post, open, onClose }: BlogEditorDrawerProps)
   };
 
   const handleRemoveCover = () => {
+    const removed = coverUrl;
     setCoverUrl("");
     setValue("coverImageUrl", "");
+    if (!ogImageUrlWatch || ogImageUrlWatch === removed) {
+      setValue("ogImageUrl", "");
+    }
     if (coverInputRef.current) coverInputRef.current.value = "";
   };
 
   // Image actions for Gallery
   const handleSetAsCover = (url: string) => {
+    const prevCover = coverUrl;
     setCoverUrl(url);
     setValue("coverImageUrl", url);
+    if (!ogImageUrlWatch || ogImageUrlWatch === prevCover) {
+      setValue("ogImageUrl", url);
+    }
     notificationService.success("Set as article cover / hero image!");
   };
 
@@ -522,6 +530,7 @@ export function BlogEditorDrawer({ post, open, onClose }: BlogEditorDrawerProps)
     const payload: CreateBlogPostRequest = {
       ...data,
       coverImageUrl: coverUrl,
+      ogImageUrl: data.ogImageUrl?.trim() || coverUrl || "",
       isFeatured,
       enableAds,
       readingTimeMinutes: readingTime,
