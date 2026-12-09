@@ -6,6 +6,8 @@ export interface ProjectItem {
   projectCode: string;
   description?: string;
   budget?: number;
+  currency?: string;
+  billingType?: string;
   startDate?: string;
   expectedEndDate?: string;
   dueDate?: string;

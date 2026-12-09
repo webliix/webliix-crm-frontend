@@ -183,7 +183,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
                   borderRadius: "6px",
                   fontSize: "0.85rem",
                   fontWeight: 700,
-                  background: "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)",
+                  backgroundColor: "#4f46e5",
                   color: "#ffffff",
                 }}
               >

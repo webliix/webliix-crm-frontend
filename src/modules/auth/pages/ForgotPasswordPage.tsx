@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import InputAdornment from "@mui/material/InputAdornment";
@@ -21,12 +21,18 @@ type Step = "EMAIL" | "OTP" | "NEW_PASSWORD" | "SUCCESS";
 
 export default function ForgotPasswordPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const notification = useNotification();
 
-  const [step, setStep] = useState<Step>("EMAIL");
-  const [email, setEmail] = useState("");
+  const initialEmail = searchParams.get("email") || "";
+  const initialResetToken = searchParams.get("resetToken") || "";
+
+  const [step, setStep] = useState<Step>(
+    initialEmail && initialResetToken ? "NEW_PASSWORD" : "EMAIL"
+  );
+  const [email, setEmail] = useState(initialEmail);
   const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
-  const [resetToken, setResetToken] = useState("");
+  const [resetToken, setResetToken] = useState(initialResetToken);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

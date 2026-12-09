@@ -33,13 +33,15 @@ import EditNoteOutlinedIcon from "@mui/icons-material/EditNoteOutlined";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import PrintOutlinedIcon from "@mui/icons-material/PrintOutlined";
 import TablePagination from "@mui/material/TablePagination";
-import Divider from "@mui/material/Divider";
 import { tokens } from "@/theme/tokens";
 import { http } from "@/shared/services/http";
-import { invoiceApi, type InvoiceItem, type InvoiceDashboardData } from "../api/invoiceApi";
+import { invoiceApi, type InvoiceItem, type InvoiceDashboardData, type InvoiceTemplateConfig } from "../api/invoiceApi";
 import { customerService } from "@/modules/customers/services/customer.service";
 import { projectApi, type ProjectItem } from "@/modules/projects/api/projectApi";
 import type { CustomerResponse } from "@/modules/customers/types/customer.types";
+import { formatCurrency, getCurrencySymbol } from "@/shared/utils/formatters";
+import { CURRENCY_OPTIONS } from "@/shared/constants/localization";
+import { OfficialInvoiceDocument } from "../components/OfficialInvoiceDocument";
 
 export default function InvoiceListPage() {
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
@@ -55,6 +57,7 @@ export default function InvoiceListPage() {
   const [createDialogOpen, setCreateDialogOpen] = useState<boolean>(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | "">("");
   const [selectedProjectId, setSelectedProjectId] = useState<number | "">("");
+  const [invoiceCurrency, setInvoiceCurrency] = useState<string>("INR");
   const [selectedProjectBilling, setSelectedProjectBilling] = useState<any>(null);
   const [loadingProjectBilling, setLoadingProjectBilling] = useState<boolean>(false);
   const [issueDate, setIssueDate] = useState<string>(new Date().toISOString().split("T")[0]);
@@ -73,6 +76,7 @@ export default function InvoiceListPage() {
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string>("");
   const [editStatus, setEditStatus] = useState<string>("DRAFT");
+  const [editCurrency, setEditCurrency] = useState<string>("INR");
   const [editPaidAmount, setEditPaidAmount] = useState<number>(0);
   const [editIssueDate, setEditIssueDate] = useState<string>("");
   const [editDueDate, setEditDueDate] = useState<string>("");
@@ -100,6 +104,10 @@ export default function InvoiceListPage() {
 
   // Preview / Print Official Invoice State
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceItem | null>(null);
+  const [invoiceTemplate, setInvoiceTemplate] = useState<InvoiceTemplateConfig>({
+    companyName: "Webliix",
+    titleText: "INVOICE #{{INVOICE_NUMBER}}",
+  });
 
   const handleOpenPreview = async (inv: InvoiceItem) => {
     try {
@@ -114,6 +122,7 @@ export default function InvoiceListPage() {
     setEditingInvoiceId(inv.id);
     setEditingInvoiceNumber(inv.invoiceNumber);
     setEditStatus(inv.status || "DRAFT");
+    setEditCurrency((inv.currency || "INR").toUpperCase());
     setEditPaidAmount(inv.paidAmount || 0);
     setEditIssueDate(inv.issueDate ? inv.issueDate.split("T")[0] : "");
     setEditDueDate(inv.dueDate ? inv.dueDate.split("T")[0] : "");
@@ -150,6 +159,7 @@ export default function InvoiceListPage() {
     try {
       const updated = await invoiceApi.updateInvoice(editingInvoiceId, {
         status: editStatus,
+        currency: editCurrency,
         paidAmount: Number(editPaidAmount) || 0,
         issueDate: editIssueDate || undefined,
         dueDate: editDueDate || undefined,
@@ -205,11 +215,12 @@ export default function InvoiceListPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [resInv, resCust, resProj, resDash] = await Promise.allSettled([
+      const [resInv, resCust, resProj, resDash, resTpl] = await Promise.allSettled([
         invoiceApi.getInvoices(page, rowsPerPage),
         customerService.getAllCustomers().catch(() => []),
         projectApi.getProjects(0, 50).catch(() => ({ content: [], totalElements: 0 })),
         invoiceApi.getDashboard().catch(() => null),
+        invoiceApi.getTemplate().catch(() => null),
       ]);
 
       if (resInv.status === "fulfilled" && resInv.value) {
@@ -224,6 +235,9 @@ export default function InvoiceListPage() {
       }
       if (resDash.status === "fulfilled" && resDash.value) {
         setDashboardStats(resDash.value);
+      }
+      if (resTpl.status === "fulfilled" && resTpl.value) {
+        setInvoiceTemplate(resTpl.value);
       }
     } catch (err) {
       console.error("Failed to load invoices data:", err);
@@ -330,6 +344,19 @@ export default function InvoiceListPage() {
   const invoiceSubtotal = invoiceItems.reduce((acc, it) => acc + (Number(it.quantity) || 0) * (Number(it.unitPrice) || 0), 0);
   const invoiceTotal = Math.max(0, invoiceSubtotal + (Number(taxAmount) || 0) - (Number(discountAmount) || 0));
 
+  const handleCustomerSelect = (custIdVal: string | number) => {
+    const cId = custIdVal ? Number(custIdVal) : "";
+    setSelectedCustomerId(cId);
+    if (cId && !selectedProjectId) {
+      const cust = customers.find((c) => c.id === cId);
+      if (cust?.preferredCurrency) {
+        setInvoiceCurrency(cust.preferredCurrency.toUpperCase());
+      } else if (cust?.country) {
+        setInvoiceCurrency(cust.country.trim().toLowerCase() === "india" ? "INR" : "USD");
+      }
+    }
+  };
+
   const handleProjectSelect = (projIdVal: string | number) => {
     const pId = projIdVal ? Number(projIdVal) : "";
     setSelectedProjectId(pId);
@@ -343,6 +370,12 @@ export default function InvoiceListPage() {
       if (cId && !selectedCustomerId) {
         setSelectedCustomerId(cId);
       }
+      const cust = customers.find((c) => c.id === (cId || selectedCustomerId));
+      const resolvedCur =
+        proj.currency ||
+        cust?.preferredCurrency ||
+        (cust?.country && cust.country.trim().toLowerCase() !== "india" ? "USD" : "INR");
+      setInvoiceCurrency(resolvedCur.toUpperCase());
       if (invoiceItems.length === 1 && (Number(invoiceItems[0].unitPrice) || 0) === 0) {
         setInvoiceItems([
           {
@@ -376,6 +409,7 @@ export default function InvoiceListPage() {
       const res = await invoiceApi.createInvoice({
         customerId: Number(selectedCustomerId),
         projectId: selectedProjectId ? Number(selectedProjectId) : undefined,
+        currency: invoiceCurrency,
         issueDate: issueDate || undefined,
         dueDate: dueDate || undefined,
         items: invoiceItems,
@@ -484,10 +518,10 @@ export default function InvoiceListPage() {
             </Box>
             <Box>
               <Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase">
-                Total Invoiced
+                Total Invoiced (INR)
               </Typography>
               <Typography variant="h5" fontWeight={800} color={tokens.colors.secondary[900]}>
-                ₹{totalBilling.toLocaleString()}
+                {formatCurrency(totalBilling, "INR")}
               </Typography>
             </Box>
           </CardContent>
@@ -500,10 +534,10 @@ export default function InvoiceListPage() {
             </Box>
             <Box>
               <Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase">
-                Total Paid
+                Total Paid (INR)
               </Typography>
               <Typography variant="h5" fontWeight={800} color={tokens.colors.success[700]}>
-                ₹{totalPaid.toLocaleString()}
+                {formatCurrency(totalPaid, "INR")}
               </Typography>
             </Box>
           </CardContent>
@@ -516,10 +550,10 @@ export default function InvoiceListPage() {
             </Box>
             <Box>
               <Typography variant="caption" fontWeight={700} color="text.secondary" textTransform="uppercase">
-                Pending Balance
+                Pending Balance (INR)
               </Typography>
               <Typography variant="h5" fontWeight={800} color={tokens.colors.warning[700]}>
-                ₹{totalPending.toLocaleString()}
+                {formatCurrency(totalPending, "INR")}
               </Typography>
             </Box>
           </CardContent>
@@ -603,13 +637,18 @@ export default function InvoiceListPage() {
                       {invoice.dueDate ? new Date(invoice.dueDate).toLocaleDateString() : "—"}
                     </TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>
-                      ₹{(invoice.totalAmount || 0).toLocaleString()}
+                      {formatCurrency(invoice.totalAmount || 0, invoice.currency || "INR")}
+                      {(invoice.currency || "INR").toUpperCase() !== "INR" && invoice.inrTotalAmount != null && (
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          ≈ {formatCurrency(invoice.inrTotalAmount, "INR")}
+                        </Typography>
+                      )}
                     </TableCell>
                     <TableCell sx={{ color: tokens.colors.success[700], fontWeight: 600 }}>
-                      ₹{(invoice.paidAmount || 0).toLocaleString()}
+                      {formatCurrency(invoice.paidAmount || 0, invoice.currency || "INR")}
                     </TableCell>
                     <TableCell sx={{ color: (invoice.pendingAmount || 0) > 0 ? tokens.colors.warning[700] : "text.secondary", fontWeight: 600 }}>
-                      ₹{(invoice.pendingAmount || 0).toLocaleString()}
+                      {formatCurrency(invoice.pendingAmount || 0, invoice.currency || "INR")}
                     </TableCell>
                     <TableCell>{getStatusChip(invoice.status)}</TableCell>
                     <TableCell sx={{ textAlign: "right" }}>
@@ -694,7 +733,7 @@ export default function InvoiceListPage() {
               fullWidth
               size="small"
               value={selectedCustomerId}
-              onChange={(e) => setSelectedCustomerId(e.target.value ? Number(e.target.value) : "")}
+              onChange={(e) => handleCustomerSelect(e.target.value)}
             >
               {customers.map((c) => (
                 <MenuItem key={c.id} value={c.id}>
@@ -748,32 +787,45 @@ export default function InvoiceListPage() {
                 <Box sx={{ p: 1, bgcolor: "#ffffff", borderRadius: 1, border: "1px solid #e2e8f0" }}>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>CONTRACT BUDGET</Typography>
                   <Typography variant="body2" fontWeight={800}>
-                    ₹{(selectedProjectBilling?.budget ?? projects.find((p) => p.id === Number(selectedProjectId))?.budget ?? 0).toLocaleString()}
+                    {formatCurrency(selectedProjectBilling?.budget ?? projects.find((p) => p.id === Number(selectedProjectId))?.budget ?? 0, selectedProjectBilling?.currency || invoiceCurrency)}
                   </Typography>
                 </Box>
                 <Box sx={{ p: 1, bgcolor: "#ffffff", borderRadius: 1, border: "1px solid #e2e8f0" }}>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>TOTAL BILLED</Typography>
                   <Typography variant="body2" fontWeight={800} color={tokens.colors.primary.main}>
-                    ₹{(selectedProjectBilling?.totalBilled || 0).toLocaleString()}
+                    {formatCurrency(selectedProjectBilling?.totalBilled || 0, selectedProjectBilling?.currency || invoiceCurrency)}
                   </Typography>
                 </Box>
                 <Box sx={{ p: 1, bgcolor: "#ffffff", borderRadius: 1, border: "1px solid #e2e8f0" }}>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>TOTAL PAID</Typography>
                   <Typography variant="body2" fontWeight={800} color={tokens.colors.success[700]}>
-                    ₹{(selectedProjectBilling?.totalPaid || 0).toLocaleString()}
+                    {formatCurrency(selectedProjectBilling?.totalPaid || 0, selectedProjectBilling?.currency || invoiceCurrency)}
                   </Typography>
                 </Box>
                 <Box sx={{ p: 1, bgcolor: "#ffffff", borderRadius: 1, border: "1px solid #e2e8f0" }}>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>UNBILLED BALANCE</Typography>
                   <Typography variant="body2" fontWeight={800} color={tokens.colors.warning[700]}>
-                    ₹{(selectedProjectBilling?.unbilledContractAmount ?? Math.max(0, (projects.find((p) => p.id === Number(selectedProjectId))?.budget || 0) - (selectedProjectBilling?.totalBilled || 0))).toLocaleString()}
+                    {formatCurrency(selectedProjectBilling?.unbilledContractAmount ?? Math.max(0, (projects.find((p) => p.id === Number(selectedProjectId))?.budget || 0) - (selectedProjectBilling?.totalBilled || 0)), selectedProjectBilling?.currency || invoiceCurrency)}
                   </Typography>
                 </Box>
               </Box>
             </Box>
           )}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr 1fr" }, gap: 2 }}>
+            <TextField
+              select
+              label="Invoice Currency"
+              size="small"
+              value={invoiceCurrency}
+              onChange={(e) => setInvoiceCurrency(e.target.value)}
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <MenuItem key={c.code} value={c.code}>
+                  {c.label}
+                </MenuItem>
+              ))}
+            </TextField>
             <TextField
               label="Issue Date"
               type="date"
@@ -822,15 +874,15 @@ export default function InvoiceListPage() {
                   sx={{ width: 90 }}
                 />
                 <TextField
-                  label="Unit Price (₹)"
+                  label={`Unit Price (${getCurrencySymbol(invoiceCurrency).trim()})`}
                   type="number"
                   size="small"
                   value={item.unitPrice}
                   onChange={(e) => handleItemChange(idx, "unitPrice", Number(e.target.value))}
                   sx={{ width: 120 }}
                 />
-                <Typography variant="body2" fontWeight="bold" sx={{ width: 100, textAlign: "right" }}>
-                  ₹{((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)).toLocaleString()}
+                <Typography variant="body2" fontWeight="bold" sx={{ width: 110, textAlign: "right" }}>
+                  {formatCurrency((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0), invoiceCurrency)}
                 </Typography>
                 <IconButton size="small" color="error" onClick={() => handleRemoveItem(idx)} disabled={invoiceItems.length === 1}>
                   <DeleteOutlineIcon fontSize="small" />
@@ -844,14 +896,14 @@ export default function InvoiceListPage() {
 
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
             <TextField
-              label="Tax Amount (₹)"
+              label={`Tax Amount (${getCurrencySymbol(invoiceCurrency).trim()})`}
               type="number"
               size="small"
               value={taxAmount}
               onChange={(e) => setTaxAmount(Number(e.target.value))}
             />
             <TextField
-              label="Discount Amount (₹)"
+              label={`Discount Amount (${getCurrencySymbol(invoiceCurrency).trim()})`}
               type="number"
               size="small"
               value={discountAmount}
@@ -871,10 +923,10 @@ export default function InvoiceListPage() {
 
           <Box sx={{ p: 2, bgcolor: tokens.colors.primary[50], borderRadius: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <Typography variant="subtitle1" fontWeight="bold" color={tokens.colors.primary.main}>
-              Total Invoice Amount
+              Total Invoice Amount ({invoiceCurrency})
             </Typography>
             <Typography variant="h5" fontWeight="bold" color={tokens.colors.primary.main}>
-              ₹{invoiceTotal.toLocaleString()}
+              {formatCurrency(invoiceTotal, invoiceCurrency)}
             </Typography>
           </Box>
         </DialogContent>
@@ -907,18 +959,18 @@ export default function InvoiceListPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              Total Invoice: <strong>₹{(paymentInvoice?.totalAmount || 0).toLocaleString()}</strong>
+              Total Invoice: <strong>{formatCurrency(paymentInvoice?.totalAmount || 0, paymentInvoice?.currency || "INR")}</strong>
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Already Paid: <strong>₹{(paymentInvoice?.paidAmount || 0).toLocaleString()}</strong>
+              Already Paid: <strong>{formatCurrency(paymentInvoice?.paidAmount || 0, paymentInvoice?.currency || "INR")}</strong>
             </Typography>
             <Typography variant="body2" fontWeight="bold" color="warning.main">
-              Pending Balance: ₹{(paymentInvoice?.pendingAmount || 0).toLocaleString()}
+              Pending Balance: {formatCurrency(paymentInvoice?.pendingAmount || 0, paymentInvoice?.currency || "INR")}
             </Typography>
           </Box>
 
           <TextField
-            label="Payment Amount (₹)"
+            label={`Payment Amount (${paymentInvoice?.currency || "INR"})`}
             type="number"
             fullWidth
             size="small"
@@ -989,7 +1041,7 @@ export default function InvoiceListPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {editError && <Alert severity="error">{editError}</Alert>}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               select
               label="Invoice Status"
@@ -1008,7 +1060,22 @@ export default function InvoiceListPage() {
             </TextField>
 
             <TextField
-              label="Recorded Paid Amount (₹)"
+              select
+              label="Currency"
+              fullWidth
+              size="small"
+              value={editCurrency}
+              onChange={(e) => setEditCurrency(e.target.value)}
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <MenuItem key={c.code} value={c.code}>
+                  {c.label}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              label={`Recorded Paid Amount (${getCurrencySymbol(editCurrency).trim()})`}
               type="number"
               fullWidth
               size="small"
@@ -1038,14 +1105,14 @@ export default function InvoiceListPage() {
 
           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
             <TextField
-              label="Tax Amount (₹)"
+              label={`Tax Amount (${getCurrencySymbol(editCurrency).trim()})`}
               type="number"
               size="small"
               value={editTax}
               onChange={(e) => setEditTax(Number(e.target.value))}
             />
             <TextField
-              label="Discount Amount (₹)"
+              label={`Discount Amount (${getCurrencySymbol(editCurrency).trim()})`}
               type="number"
               size="small"
               value={editDiscount}
@@ -1082,8 +1149,8 @@ export default function InvoiceListPage() {
                 value={item.unitPrice}
                 onChange={(e) => handleEditItemChange(index, "unitPrice", Number(e.target.value))}
               />
-              <Typography variant="body2" fontWeight="bold" sx={{ minWidth: 70, textAlign: "right" }}>
-                ₹{(item.quantity * item.unitPrice).toLocaleString()}
+              <Typography variant="body2" fontWeight="bold" sx={{ minWidth: 90, textAlign: "right" }}>
+                {formatCurrency((item.quantity || 0) * (item.unitPrice || 0), editCurrency)}
               </Typography>
               {editItems.length > 1 && (
                 <IconButton size="small" color="error" onClick={() => handleRemoveEditItem(index)}>
@@ -1211,179 +1278,12 @@ export default function InvoiceListPage() {
 
         <DialogContent sx={{ p: { xs: 2.5, sm: 4 } }}>
           {previewInvoice && (
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
-              {/* Header: Logo and Invoice Date */}
-              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", pb: 1.5, borderBottom: "2px solid #0f172a" }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <Box
-                    component="img"
-                    src="https://res.cloudinary.com/vhth8clt/image/upload/v1788210409/logo.png"
-                    alt="Webliix Logo"
-                    sx={{ height: 48, maxWidth: 190, objectFit: "contain" }}
-                  />
-                  
-                </Box>
-                <Box sx={{ textAlign: "right" }}>
-                  <Typography variant="body2" fontWeight={800} color="#0f172a">
-                    DATE: {previewInvoice.issueDate ? new Date(previewInvoice.issueDate).toLocaleDateString("en-GB") : new Date().toLocaleDateString("en-GB")}
-                  </Typography>
-                </Box>
-              </Box>
-
-              {/* Invoice Title */}
-              <Box sx={{ textAlign: "center", my: 1 }}>
-                <Typography variant="h4" fontWeight={900} letterSpacing="0.05em" sx={{ color: "#0f172a" }}>
-                  INVOICE #{previewInvoice.invoiceNumber || "0154"}
-                </Typography>
-              </Box>
-
-              {/* Bill to / Ship to Grid */}
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 3, border: "1px solid #cbd5e1", borderRadius: 1.5, p: 2, bgcolor: "#f8fafc" }}>
-                <Box>
-                  <Typography variant="subtitle2" fontWeight={900} color="#0f172a" sx={{ borderBottom: "1px solid #cbd5e1", pb: 0.5, mb: 1 }}>
-                    Bill to:
-                  </Typography>
-                  <Typography variant="body2"><strong>Client:</strong> {previewInvoice.customerCompanyName || previewInvoice.customerName || previewInvoice.customer?.companyName || previewInvoice.customer?.contactPerson || "Webliix Client"}</Typography>
-                  <Typography variant="body2"><strong>Contact Person:</strong> {previewInvoice.customerName || previewInvoice.customer?.contactPerson || previewInvoice.customerCompanyName || previewInvoice.customer?.companyName || "Authorized Signatory"}</Typography>
-                  <Typography variant="body2"><strong>Client ID#:</strong> #{previewInvoice.customerId || previewInvoice.customer?.id || previewInvoice.id}</Typography>
-                  <Typography variant="body2"><strong>Project:</strong> {previewInvoice.projectName || previewInvoice.project?.projectName || "Engineering Services"}</Typography>
-                </Box>
-
-                <Box>
-                  <Typography variant="subtitle2" fontWeight={900} color="#0f172a" sx={{ borderBottom: "1px solid #cbd5e1", pb: 0.5, mb: 1 }}>
-                    Ship to:
-                  </Typography>
-                  <Typography variant="body2"><strong>Recipient:</strong> {previewInvoice.customerCompanyName || previewInvoice.customerName || previewInvoice.customer?.companyName || "Webliix Client"}</Typography>
-                  <Typography variant="body2"><strong>Delivery:</strong> Digital Delivery / Remote Production Deployment</Typography>
-                  <Typography variant="body2"><strong>Status:</strong> {previewInvoice.status || "DRAFT"}</Typography>
-                  <Typography variant="body2"><strong>Platform:</strong> webliix.com</Typography>
-                </Box>
-              </Box>
-
-              {/* Sub-grid: Payment Due, Salesperson, Terms, Status */}
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(4, 1fr)" }, gap: 1.5, border: "1px solid #cbd5e1", borderRadius: 1, p: 1.5, bgcolor: "#f1f5f9", textAlign: "center" }}>
-                <Box>
-                  <Typography variant="caption" fontWeight={800} color="text.secondary">PAYMENT DUE</Typography>
-                  <Typography variant="body2" fontWeight={800}>{previewInvoice.dueDate ? new Date(previewInvoice.dueDate).toLocaleDateString("en-GB") : "Upon Receipt"}</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="caption" fontWeight={800} color="text.secondary">SALESPERSON / LEAD</Typography>
-                  <Typography variant="body2" fontWeight={800}>Webliix Direct</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="caption" fontWeight={800} color="text.secondary">PAYMENT TERMS</Typography>
-                  <Typography variant="body2" fontWeight={800}>Contractual Schedule</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="caption" fontWeight={800} color="text.secondary">PAYMENT STATE</Typography>
-                  <Typography variant="body2" fontWeight={800} color={previewInvoice.status === "PAID" ? "success.main" : "warning.main"}>
-                    Paid: ₹{(previewInvoice.paidAmount || 0).toLocaleString()}/-
-                  </Typography>
-                </Box>
-              </Box>
-
-              {/* Itemized Table */}
-              <TableContainer sx={{ border: "1px solid #cbd5e1", borderRadius: 1 }}>
-                <Table size="small">
-                  <TableHead sx={{ bgcolor: "#0f172a" }}>
-                    <TableRow>
-                      <TableCell sx={{ color: "#ffffff", fontWeight: 800 }}>Qty.</TableCell>
-                      <TableCell sx={{ color: "#ffffff", fontWeight: 800 }}>Item#</TableCell>
-                      <TableCell sx={{ color: "#ffffff", fontWeight: 800 }}>Description</TableCell>
-                      <TableCell sx={{ color: "#ffffff", fontWeight: 800, textAlign: "right" }}>Unit price</TableCell>
-                      <TableCell sx={{ color: "#ffffff", fontWeight: 800, textAlign: "right" }}>Discount</TableCell>
-                      <TableCell sx={{ color: "#ffffff", fontWeight: 800, textAlign: "right" }}>Line total</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {previewInvoice.items && previewInvoice.items.length > 0 ? (
-                      previewInvoice.items.map((item, idx) => (
-                        <TableRow key={idx} sx={{ "&:nth-of-type(even)": { bgcolor: "#f8fafc" } }}>
-                          <TableCell sx={{ fontWeight: 600 }}>{item.quantity || 1}</TableCell>
-                          <TableCell sx={{ fontWeight: 600 }}>{idx + 1}</TableCell>
-                          <TableCell>
-                            <Typography variant="body2" fontWeight={700}>{item.itemName}</Typography>
-                            {item.description && <Typography variant="caption" color="text.secondary">{item.description}</Typography>}
-                          </TableCell>
-                          <TableCell sx={{ textAlign: "right", fontWeight: 600 }}>₹{(item.unitPrice || 0).toLocaleString()}/-</TableCell>
-                          <TableCell sx={{ textAlign: "right", fontWeight: 600 }}>₹0/-</TableCell>
-                          <TableCell sx={{ textAlign: "right", fontWeight: 800 }}>₹{(item.totalPrice || (item.quantity * item.unitPrice) || 0).toLocaleString()}/-</TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell sx={{ fontWeight: 600 }}>1</TableCell>
-                        <TableCell sx={{ fontWeight: 600 }}>01</TableCell>
-                        <TableCell>
-                          <Typography variant="body2" fontWeight={700}>
-                            {previewInvoice.projectName || previewInvoice.project?.projectName || "Software Engineering & Architecture Deliverables"}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            Delivery milestones, cloud deployment & engineering sprint
-                          </Typography>
-                        </TableCell>
-                        <TableCell sx={{ textAlign: "right", fontWeight: 600 }}>₹{(previewInvoice.totalAmount || 0).toLocaleString()}/-</TableCell>
-                        <TableCell sx={{ textAlign: "right", fontWeight: 600 }}>₹{(previewInvoice.discountAmount || 0).toLocaleString()}/-</TableCell>
-                        <TableCell sx={{ textAlign: "right", fontWeight: 800 }}>₹{(previewInvoice.totalAmount || 0).toLocaleString()}/-</TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-
-              {/* Financial Totals Block */}
-              <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-                <Box sx={{ width: { xs: "100%", sm: 380 }, border: "1px solid #cbd5e1", borderRadius: 1.5, p: 2, bgcolor: "#f8fafc", display: "flex", flexDirection: "column", gap: 1 }}>
-                  <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-                    <Typography variant="body2" color="text.secondary" fontWeight={600}>Total Discount:</Typography>
-                    <Typography variant="body2" fontWeight={700}>₹{(previewInvoice.discountAmount || 0).toLocaleString()}/-</Typography>
-                  </Box>
-                  <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-                    <Typography variant="body2" color="text.secondary" fontWeight={600}>Subtotal:</Typography>
-                    <Typography variant="body2" fontWeight={700}>₹{(previewInvoice.subtotal || previewInvoice.totalAmount || 0).toLocaleString()}/-</Typography>
-                  </Box>
-                  <Box sx={{ display: "flex", justifyContent: "space-between" }}>
-                    <Typography variant="body2" color="success.main" fontWeight={700}>Paid Amount:</Typography>
-                    <Typography variant="body2" fontWeight={800} color="success.main">₹{(previewInvoice.paidAmount || 0).toLocaleString()}/-</Typography>
-                  </Box>
-                  
-                  {/* Status: Remaining Payment Pill Bar */}
-                  <Box sx={{ p: 1.25, bgcolor: (previewInvoice.pendingAmount || 0) > 0 ? "#fef3c7" : "#dcfce7", borderRadius: 1, border: `1px solid ${(previewInvoice.pendingAmount || 0) > 0 ? "#f59e0b" : "#16a34a"}`, textAlign: "center" }}>
-                    <Typography variant="subtitle2" fontWeight={900} color={(previewInvoice.pendingAmount || 0) > 0 ? "#b45309" : "#15803d"}>
-                      Status: Remaining Payment of ₹{(previewInvoice.pendingAmount ?? ((previewInvoice.totalAmount || 0) - (previewInvoice.paidAmount || 0))).toLocaleString()}/-
-                    </Typography>
-                  </Box>
-
-                  <Divider />
-                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <Typography variant="h6" fontWeight={900}>Total:</Typography>
-                    <Typography variant="h5" fontWeight={900} color="primary.main">
-                      ₹{(previewInvoice.totalAmount || 0).toLocaleString()}/-
-                    </Typography>
-                  </Box>
-                </Box>
-              </Box>
-
-              {/* Official Thank you & Authorized Signatory */}
-              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", pt: 2, borderTop: "1px dashed #cbd5e1" }}>
-                <Box>
-                  <Typography variant="h6" fontWeight={800} sx={{ fontStyle: "italic", color: "#0f172a" }}>
-                    Thank you for your business!
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-                    For billing support or payment confirmation: contact@webliix.com | +91 93101 81569
-                  </Typography>
-                </Box>
-                
-              </Box>
-
-              {/* Official Footer */}
-              <Box sx={{ textAlign: "center", pt: 1, borderTop: "2px solid #0f172a" }}>
-                <Typography variant="caption" fontWeight={700} color="#334155" sx={{ display: "block" }}>
-                  B-34, Galaxy Blue Sapphire Plaza, Greater Noida West Sector 4, Uttar Pradesh 201305 | contact@webliix.com | +91 93101 81569 | webliix.com
-                </Typography>
-              </Box>
-            </Box>
+            <OfficialInvoiceDocument
+              invoice={previewInvoice}
+              template={invoiceTemplate}
+              project={projects.find((p) => p.id === (previewInvoice.projectId || previewInvoice.project?.id)) || null}
+              customer={customers.find((c) => c.id === (previewInvoice.customerId || previewInvoice.customer?.id)) || null}
+            />
           )}
         </DialogContent>
       </Dialog>

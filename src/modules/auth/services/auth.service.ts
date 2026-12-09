@@ -14,7 +14,7 @@ export const authService = {
   },
 
   async forgotPassword(email: string) {
-    const response = await authApi.forgotPassword(email);
+    const response = await authApi.forgotPassword(email, `${window.location.origin}/forgot-password`);
     return response.data;
   },
 
@@ -54,6 +54,7 @@ export const authService = {
   },
 
   logout() {
+    authApi.logout().catch(() => {});
     sessionService.clearSession();
   },
 };

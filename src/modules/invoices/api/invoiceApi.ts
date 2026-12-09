@@ -12,6 +12,16 @@ export interface InvoiceItem {
   totalAmount: number;
   paidAmount: number;
   pendingAmount: number;
+  currency?: string;
+  exchangeRateToInr?: number;
+  inrTotalAmount?: number;
+  inrPaidAmount?: number;
+  inrPendingAmount?: number;
+  exchangeRateDate?: string;
+  exchangeRateSource?: string;
+  projectCurrency?: string;
+  customerCountry?: string;
+  customerPreferredCurrency?: string;
   status: "PAID" | "PENDING" | "OVERDUE" | "DRAFT" | "CANCELLED" | "PARTIALLY_PAID" | "SENT" | string;
   issueDate?: string;
   dueDate?: string;
@@ -45,6 +55,7 @@ export interface InvoiceItem {
 export interface CreateInvoicePayload {
   customerId?: number;
   projectId?: number;
+  currency?: string;
   issueDate?: string;
   dueDate?: string;
   taxAmount?: number;
@@ -73,6 +84,7 @@ export interface ProjectBillingSummary {
   customerId: number;
   customerName: string;
   customerCompanyName: string;
+  currency?: string;
   budget: number;
   totalBilled: number;
   totalPaid: number;
@@ -91,6 +103,37 @@ export interface InvoiceDashboardData {
   totalAmount: number;
   paidAmount: number;
   pendingAmount: number;
+  reportingCurrency?: string;
+}
+
+export interface InvoiceTemplateConfig {
+  companyName: string;
+  companyTagline?: string;
+  companyEmail?: string;
+  companyPhone?: string;
+  companyWebsite?: string;
+  companyAddress?: string;
+  taxLabel?: string;
+  taxRegistrationNumber?: string;
+  accentColor?: string;
+  titleText?: string;
+  headerNote?: string;
+  paymentInstructions?: string;
+  termsAndConditions?: string;
+  footerText?: string;
+  showProjectDetails?: boolean;
+  showExchangeRateNote?: boolean;
+  showCustomerAddress?: boolean;
+  showTaxRegistration?: boolean;
+  updatedAt?: string;
+}
+
+export interface ExchangeRateConfig {
+  baseReportingCurrency: string;
+  autoFetchEnabled: boolean;
+  ratesToInr: Record<string, number>;
+  sources?: Record<string, string>;
+  updatedAt?: string;
 }
 
 function normalizeInvoice(raw: any): InvoiceItem {
@@ -360,9 +403,38 @@ export const invoiceApi = {
         totalAmount,
         paidAmount,
         pendingAmount,
+        reportingCurrency: raw.reportingCurrency || "INR",
       };
     } catch {
       return null;
     }
+  },
+
+  async getTemplate(): Promise<InvoiceTemplateConfig> {
+    const res = await http.get(`/api/v1/invoices/template`);
+    return (res.data?.data ?? res.data) as InvoiceTemplateConfig;
+  },
+
+  async updateTemplate(payload: InvoiceTemplateConfig): Promise<InvoiceTemplateConfig> {
+    const res = await http.put(`/api/v1/invoices/template`, payload);
+    return (res.data?.data ?? res.data) as InvoiceTemplateConfig;
+  },
+
+  async resetTemplate(): Promise<InvoiceTemplateConfig> {
+    const res = await http.post(`/api/v1/invoices/template/reset`);
+    return (res.data?.data ?? res.data) as InvoiceTemplateConfig;
+  },
+
+  async getExchangeRates(): Promise<ExchangeRateConfig> {
+    const res = await http.get(`/api/v1/invoices/exchange-rates`);
+    return (res.data?.data ?? res.data) as ExchangeRateConfig;
+  },
+
+  async updateExchangeRates(payload: {
+    ratesToInr: Record<string, number>;
+    autoFetchEnabled?: boolean;
+  }): Promise<ExchangeRateConfig> {
+    const res = await http.put(`/api/v1/invoices/exchange-rates`, payload);
+    return (res.data?.data ?? res.data) as ExchangeRateConfig;
   },
 };

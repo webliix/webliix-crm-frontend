@@ -22,7 +22,7 @@ export function DashboardWelcome() {
       sx={{
         borderRadius: 2.5,
         borderColor: tokens.colors.secondary[200],
-        background: "linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #1e3a8a 100%)",
+        backgroundColor: "#0f172a",
         color: "#ffffff",
         boxShadow: "0 10px 28px -8px rgba(15, 23, 42, 0.28)",
         overflow: "hidden",

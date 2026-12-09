@@ -265,7 +265,16 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
                 border: `1px solid ${tokens.colors.secondary[200]}`,
               }}
             >
-              <Typography variant="body2" color={tokens.colors.secondary[800]} sx={{ lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+              <Typography
+                variant="body2"
+                color={tokens.colors.secondary[800]}
+                sx={{
+                  lineHeight: 1.65,
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-word",
+                  overflowWrap: "anywhere",
+                }}
+              >
                 {lead.requirements || "No specific requirements provided."}
               </Typography>
             </Box>
@@ -274,7 +283,7 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
           {lead.notes && (
             <Box>
               <Typography variant="subtitle2" fontWeight={700} color={tokens.colors.secondary[900]} sx={{ mb: 1 }}>
-                Internal Notes
+                Attribution &amp; Internal Notes
               </Typography>
               <Box
                 sx={{
@@ -284,7 +293,16 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
                   border: "1px solid #fde68a",
                 }}
               >
-                <Typography variant="body2" color="#92400e" sx={{ lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                <Typography
+                  variant="body2"
+                  color="#92400e"
+                  sx={{
+                    lineHeight: 1.5,
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                    overflowWrap: "anywhere",
+                  }}
+                >
                   {lead.notes}
                 </Typography>
               </Box>
@@ -328,11 +346,16 @@ export function LeadDetailsDrawer({ id, open, onClose }: Props) {
 function DetailRow({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
   return (
-    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", py: 0.5 }}>
-      <Typography variant="body2" color="text.secondary">
+    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 2, py: 0.5 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight={600} color={tokens.colors.secondary[800]}>
+      <Typography
+        variant="body2"
+        fontWeight={600}
+        color={tokens.colors.secondary[800]}
+        sx={{ textAlign: "right", wordBreak: "break-word", overflowWrap: "anywhere" }}
+      >
         {value}
       </Typography>
     </Box>

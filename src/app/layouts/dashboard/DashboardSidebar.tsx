@@ -37,7 +37,7 @@ export function DashboardSidebar({ mobileOpen = false, onMobileClose }: Dashboar
           alignItems: "center",
           gap: 1.5,
           borderBottom: `1px solid ${tokens.colors.primary[100]}`,
-          background: `linear-gradient(135deg, #ffffff 0%, ${tokens.colors.primary[50]} 100%)`,
+          backgroundColor: "#ffffff",
         }}
       >
         <Box

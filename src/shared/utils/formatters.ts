@@ -2,25 +2,54 @@
  * Centralized formatting utilities for the entire Webliix platform.
  */
 
+const CURRENCY_LOCALES: Record<string, string> = {
+  INR: "en-IN",
+  USD: "en-US",
+  EUR: "de-DE",
+  GBP: "en-GB",
+  AED: "en-AE",
+  AUD: "en-AU",
+  CAD: "en-CA",
+  SGD: "en-SG",
+};
+
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  INR: "₹",
+  USD: "$",
+  EUR: "€",
+  GBP: "£",
+  AED: "AED ",
+  AUD: "A$",
+  CAD: "CA$",
+  SGD: "S$",
+};
+
+export function getCurrencySymbol(currency?: string | null): string {
+  const code = (currency || "INR").toUpperCase().trim();
+  return CURRENCY_SYMBOLS[code] || `${code} `;
+}
+
 export function formatCurrency(
   amount: number | string | null | undefined,
   currency = "INR",
-  locale = "en-IN"
+  locale?: string
 ): string {
+  const code = (currency || "INR").toUpperCase().trim();
+  const resolvedLocale = locale || CURRENCY_LOCALES[code] || "en-US";
   if (amount === null || amount === undefined || isNaN(Number(amount))) {
-    return "₹0.00";
+    return formatCurrency(0, code, resolvedLocale);
   }
 
   const num = Number(amount);
 
   try {
-    return new Intl.NumberFormat(locale, {
+    return new Intl.NumberFormat(resolvedLocale, {
       style: "currency",
-      currency,
+      currency: code,
       maximumFractionDigits: 2,
     }).format(num);
   } catch {
-    return `₹${num.toFixed(2)}`;
+    return `${getCurrencySymbol(code)}${num.toFixed(2)}`;
   }
 }
 

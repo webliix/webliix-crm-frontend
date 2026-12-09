@@ -17,8 +17,6 @@ export function AuthLayout({ children }: Props) {
         flexDirection: "column",
         justifyContent: "space-between",
         backgroundColor: tokens.colors.secondary[50],
-        backgroundImage: `radial-gradient(${tokens.colors.secondary[200]} 1px, transparent 1px)`,
-        backgroundSize: "24px 24px",
         p: { xs: 2, sm: 3, md: 4 },
       }}
     >

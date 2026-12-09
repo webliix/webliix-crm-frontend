@@ -65,6 +65,7 @@ import { documentService } from "@/modules/documents/services/document.service";
 import type { StoredDocument } from "@/modules/documents/types/document.types";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
 import { PageLayout } from "@/shared/components/ui/layout";
+import { formatCurrency, getCurrencySymbol } from "@/shared/utils/formatters";
 
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -673,6 +674,7 @@ export default function ProjectDetailPage() {
       const res = await invoiceApi.createInvoice({
         projectId: Number(project.id),
         customerId: project.customerId || project.customer?.id,
+        currency: (projectBilling?.currency || project.currency || "INR").toUpperCase(),
         items: newInvoiceItems,
         taxAmount: Number(newInvoiceTax) || 0,
         discountAmount: Number(newInvoiceDiscount) || 0,
@@ -1127,7 +1129,11 @@ export default function ProjectDetailPage() {
                 Contract Budget
               </Typography>
               <Typography variant="h6" fontWeight="bold" sx={{ mt: 0.5 }}>
-                {projectBilling?.budget ? `₹${projectBilling.budget.toLocaleString()}` : (project.budget ? `₹${project.budget.toLocaleString()}` : "Custom Scope")}
+                {projectBilling?.budget
+                  ? formatCurrency(projectBilling.budget, projectBilling?.currency || project.currency || "INR")
+                  : project.budget
+                  ? formatCurrency(project.budget, project.currency || "INR")
+                  : "Custom Scope"}
               </Typography>
             </Box>
 
@@ -1136,7 +1142,7 @@ export default function ProjectDetailPage() {
                 Total Invoiced
               </Typography>
               <Typography variant="h6" fontWeight="bold" color="primary.main" sx={{ mt: 0.5 }}>
-                ₹{(projectBilling?.totalBilled || 0).toLocaleString()}
+                {formatCurrency(projectBilling?.totalBilled || 0, projectBilling?.currency || project.currency || "INR")}
               </Typography>
             </Box>
 
@@ -1145,7 +1151,7 @@ export default function ProjectDetailPage() {
                 Total Paid
               </Typography>
               <Typography variant="h6" fontWeight="bold" sx={{ color: "success.main", mt: 0.5 }}>
-                ₹{(projectBilling?.totalPaid || 0).toLocaleString()}
+                {formatCurrency(projectBilling?.totalPaid || 0, projectBilling?.currency || project.currency || "INR")}
               </Typography>
             </Box>
 
@@ -1154,7 +1160,7 @@ export default function ProjectDetailPage() {
                 Pending Due
               </Typography>
               <Typography variant="h6" fontWeight="bold" sx={{ color: "warning.main", mt: 0.5 }}>
-                ₹{(projectBilling?.pendingDueOnInvoices || 0).toLocaleString()}
+                {formatCurrency(projectBilling?.pendingDueOnInvoices || 0, projectBilling?.currency || project.currency || "INR")}
               </Typography>
             </Box>
 
@@ -1163,7 +1169,7 @@ export default function ProjectDetailPage() {
                 Remaining Balance
               </Typography>
               <Typography variant="h6" fontWeight="bold" sx={{ mt: 0.5 }}>
-                ₹{(projectBilling?.remainingProjectBalance || 0).toLocaleString()}
+                {formatCurrency(projectBilling?.remainingProjectBalance || 0, projectBilling?.currency || project.currency || "INR")}
               </Typography>
             </Box>
           </Box>
@@ -1192,10 +1198,10 @@ export default function ProjectDetailPage() {
                       </TableCell>
                       <TableCell>{inv.issueDate ? new Date(inv.issueDate).toLocaleDateString() : "—"}</TableCell>
                       <TableCell>{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—"}</TableCell>
-                      <TableCell sx={{ fontWeight: "bold" }}>₹{(inv.totalAmount || 0).toLocaleString()}</TableCell>
-                      <TableCell sx={{ color: "success.main", fontWeight: "bold" }}>₹{(inv.paidAmount || 0).toLocaleString()}</TableCell>
+                      <TableCell sx={{ fontWeight: "bold" }}>{formatCurrency(inv.totalAmount || 0, inv.currency || project.currency || "INR")}</TableCell>
+                      <TableCell sx={{ color: "success.main", fontWeight: "bold" }}>{formatCurrency(inv.paidAmount || 0, inv.currency || project.currency || "INR")}</TableCell>
                       <TableCell sx={{ color: inv.pendingAmount > 0 ? "warning.main" : "text.secondary", fontWeight: "bold" }}>
-                        ₹{(inv.pendingAmount || 0).toLocaleString()}
+                        {formatCurrency(inv.pendingAmount || 0, inv.currency || project.currency || "INR")}
                       </TableCell>
                       <TableCell>
                         <Chip
@@ -1294,7 +1300,7 @@ export default function ProjectDetailPage() {
                         {sub.employeeName || "Employee"}
                       </TableCell>
                       <TableCell sx={{ fontWeight: "bold", color: "primary.main" }}>
-                        ₹{(sub.amount || 0).toLocaleString()}
+                        {formatCurrency(sub.amount || 0, projectBilling?.currency || project.currency || "INR")}
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2" fontWeight={600}>
@@ -1507,9 +1513,10 @@ export default function ProjectDetailPage() {
               </Box>
             </Box>
             <Chip
-              label={`Accumulated Day Cost: ₹${projectWorkLogs
-                .reduce((acc: number, item: any) => acc + (Number(item.workCost) || 0), 0)
-                .toLocaleString()}`}
+              label={`Accumulated Day Cost: ${formatCurrency(
+                projectWorkLogs.reduce((acc: number, item: any) => acc + (Number(item.workCost) || 0), 0),
+                project.currency || "INR"
+              )}`}
               color="primary"
               variant="outlined"
               sx={{ fontWeight: "bold" }}
@@ -1577,7 +1584,7 @@ export default function ProjectDetailPage() {
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
                         {log.workCost && Number(log.workCost) > 0 ? (
                           <Typography variant="body2" fontWeight="bold" sx={{ color: "success.main" }}>
-                            +₹{Number(log.workCost).toLocaleString()}
+                            +{formatCurrency(Number(log.workCost), project.currency || "INR")}
                           </Typography>
                         ) : (
                           <Typography variant="body2" color="text.secondary">—</Typography>
@@ -2240,7 +2247,7 @@ export default function ProjectDetailPage() {
                   sx={{ width: 90 }}
                 />
                 <TextField
-                  label="Unit Price (₹)"
+                  label={`Unit Price (${getCurrencySymbol(project.currency || "INR").trim()})`}
                   type="number"
                   size="small"
                   value={item.unitPrice}
@@ -2248,7 +2255,7 @@ export default function ProjectDetailPage() {
                   sx={{ width: 120 }}
                 />
                 <Typography variant="body2" fontWeight="bold" sx={{ width: 100, textAlign: "right" }}>
-                  ₹{((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)).toLocaleString()}
+                  {formatCurrency((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0), project.currency || "INR")}
                 </Typography>
                 <IconButton size="small" color="error" onClick={() => handleRemoveInvoiceItem(idx)} disabled={newInvoiceItems.length === 1}>
                   <DeleteOutlineIcon fontSize="small" />
@@ -2262,14 +2269,14 @@ export default function ProjectDetailPage() {
 
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
             <TextField
-              label="Tax Amount (₹)"
+              label={`Tax Amount (${getCurrencySymbol(project.currency || "INR").trim()})`}
               type="number"
               size="small"
               value={newInvoiceTax}
               onChange={(e) => setNewInvoiceTax(Number(e.target.value))}
             />
             <TextField
-              label="Discount Amount (₹)"
+              label={`Discount Amount (${getCurrencySymbol(project.currency || "INR").trim()})`}
               type="number"
               size="small"
               value={newInvoiceDiscount}
@@ -2289,10 +2296,10 @@ export default function ProjectDetailPage() {
 
           <Box sx={{ p: 2, bgcolor: "primary.50", borderRadius: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <Typography variant="subtitle1" fontWeight="bold" color="primary.main">
-              Total Invoice Amount
+              Total Invoice Amount ({project.currency || "INR"})
             </Typography>
             <Typography variant="h5" fontWeight="bold" color="primary.main">
-              ₹{invoiceTotal.toLocaleString()}
+              {formatCurrency(invoiceTotal, project.currency || "INR")}
             </Typography>
           </Box>
         </DialogContent>
@@ -2325,18 +2332,18 @@ export default function ProjectDetailPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              Total Invoice: <strong>₹{(paymentInvoice?.totalAmount || 0).toLocaleString()}</strong>
+              Total Invoice: <strong>{formatCurrency(paymentInvoice?.totalAmount || 0, paymentInvoice?.currency || project.currency || "INR")}</strong>
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Already Paid: <strong>₹{(paymentInvoice?.paidAmount || 0).toLocaleString()}</strong>
+              Already Paid: <strong>{formatCurrency(paymentInvoice?.paidAmount || 0, paymentInvoice?.currency || project.currency || "INR")}</strong>
             </Typography>
             <Typography variant="body2" fontWeight="bold" color="warning.main">
-              Pending Balance: ₹{(paymentInvoice?.pendingAmount || 0).toLocaleString()}
+              Pending Balance: {formatCurrency(paymentInvoice?.pendingAmount || 0, paymentInvoice?.currency || project.currency || "INR")}
             </Typography>
           </Box>
 
           <TextField
-            label="Payment Amount (₹)"
+            label={`Payment Amount (${getCurrencySymbol(paymentInvoice?.currency || project.currency || "INR").trim()})`}
             type="number"
             fullWidth
             size="small"
@@ -2499,8 +2506,8 @@ export default function ProjectDetailPage() {
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <Alert severity={reviewStatus === "APPROVED" ? "info" : "warning"}>
                 {reviewStatus === "APPROVED"
-                  ? `Approving this submission of ₹${(selectedSubmissionForReview.amount || 0).toLocaleString()} will automatically generate an official PAID invoice for the client, credit the project payments, and update remaining balances.`
-                  : `Rejecting this submission of ₹${(selectedSubmissionForReview.amount || 0).toLocaleString()} will mark it as rejected and notify the employee.`}
+                  ? `Approving this submission of ${formatCurrency(selectedSubmissionForReview.amount || 0, projectBilling?.currency || project.currency || "INR")} will automatically generate an official PAID invoice for the client, credit the project payments, and update remaining balances.`
+                  : `Rejecting this submission of ${formatCurrency(selectedSubmissionForReview.amount || 0, projectBilling?.currency || project.currency || "INR")} will mark it as rejected and notify the employee.`}
               </Alert>
 
               <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2 }}>
@@ -2508,7 +2515,7 @@ export default function ProjectDetailPage() {
                   Submitted By: {selectedSubmissionForReview.employeeName || "Employee"}
                 </Typography>
                 <Typography variant="body2">
-                  Amount: ₹{(selectedSubmissionForReview.amount || 0).toLocaleString()} • Date: {selectedSubmissionForReview.paymentDate}
+                  Amount: {formatCurrency(selectedSubmissionForReview.amount || 0, projectBilling?.currency || project.currency || "INR")} • Date: {selectedSubmissionForReview.paymentDate}
                 </Typography>
                 {selectedSubmissionForReview.notes && (
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
@@ -2572,7 +2579,7 @@ export default function ProjectDetailPage() {
               onChange={(e) => setEditProjectName(e.target.value)}
             />
             <TextField
-              label="Total Project Budget (₹)"
+              label={`Total Project Budget (${getCurrencySymbol(project.currency || "INR").trim()})`}
               type="number"
               required
               fullWidth
@@ -2733,7 +2740,7 @@ export default function ProjectDetailPage() {
             </TextField>
 
             <TextField
-              label="Recorded Paid Amount (₹)"
+              label={`Recorded Paid Amount (${getCurrencySymbol(project.currency || "INR").trim()})`}
               type="number"
               fullWidth
               size="small"
@@ -2763,14 +2770,14 @@ export default function ProjectDetailPage() {
 
           <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
             <TextField
-              label="Tax Amount (₹)"
+              label={`Tax Amount (${getCurrencySymbol(project.currency || "INR").trim()})`}
               type="number"
               size="small"
               value={editInvoiceTax}
               onChange={(e) => setEditInvoiceTax(Number(e.target.value))}
             />
             <TextField
-              label="Discount Amount (₹)"
+              label={`Discount Amount (${getCurrencySymbol(project.currency || "INR").trim()})`}
               type="number"
               size="small"
               value={editInvoiceDiscount}
@@ -2808,7 +2815,7 @@ export default function ProjectDetailPage() {
                 onChange={(e) => handleEditInvoiceItemChange(index, "unitPrice", Number(e.target.value))}
               />
               <Typography variant="body2" fontWeight="bold" sx={{ minWidth: 70, textAlign: "right" }}>
-                ₹{(item.quantity * item.unitPrice).toLocaleString()}
+                {formatCurrency((item.quantity || 0) * (item.unitPrice || 0), project.currency || "INR")}
               </Typography>
               {editInvoiceItems.length > 1 && (
                 <IconButton size="small" color="error" onClick={() => handleRemoveEditInvoiceItem(index)}>

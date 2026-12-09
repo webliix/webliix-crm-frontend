@@ -15,6 +15,7 @@ import { PageLayout } from "@/shared/components/ui/layout";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
 import { tokens } from "@/theme/tokens";
 import { http } from "@/shared/services/http";
+import { formatCurrency } from "@/shared/utils/formatters";
 
 interface RevenueData {
   totalRevenue?: number;
@@ -23,7 +24,9 @@ interface RevenueData {
 }
 
 interface ProfitData {
+  netProfit?: number;
   totalProfit?: number;
+  totalExpense?: number;
   profitMargin?: number;
   [key: string]: any;
 }
@@ -62,30 +65,33 @@ export default function ReportsPage() {
 
   const currentYear = new Date().getFullYear();
 
+  const resolvedNetProfit = profit?.netProfit ?? profit?.totalProfit;
+  const reportingCurrency = revenue?.currency || "INR";
+
   const marginVal = profit?.profitMargin != null
     ? profit.profitMargin
-    : revenue?.totalRevenue && profit?.totalProfit
-      ? (profit.totalProfit / revenue.totalRevenue) * 100
+    : revenue?.totalRevenue && resolvedNetProfit != null
+      ? (resolvedNetProfit / revenue.totalRevenue) * 100
       : null;
 
   const summaryCards = [
     {
-      label: "Total Revenue",
-      value: revenue?.totalRevenue != null ? `₹${revenue.totalRevenue.toLocaleString()}` : "—",
+      label: `Total Revenue (${reportingCurrency})`,
+      value: revenue?.totalRevenue != null ? formatCurrency(revenue.totalRevenue, reportingCurrency) : "—",
       icon: <TrendingUpIcon fontSize="large" />,
       color: tokens.colors.primary.main,
       bg: tokens.colors.primary[50],
     },
     {
-      label: "Total Expenses",
-      value: profit?.totalExpense != null ? `₹${profit.totalExpense.toLocaleString()}` : "—",
+      label: `Total Expenses (${reportingCurrency})`,
+      value: profit?.totalExpense != null ? formatCurrency(profit.totalExpense, reportingCurrency) : "—",
       icon: <AccountBalanceIcon fontSize="large" />,
       color: tokens.colors.secondary[700],
       bg: tokens.colors.secondary[100],
     },
     {
-      label: "Net Profit",
-      value: profit?.totalProfit != null ? `₹${profit.totalProfit.toLocaleString()}` : "—",
+      label: `Net Profit (${reportingCurrency})`,
+      value: resolvedNetProfit != null ? formatCurrency(resolvedNetProfit, reportingCurrency) : "—",
       icon: <TrendingUpIcon fontSize="large" />,
       color: tokens.colors.success[700],
       bg: tokens.colors.success[50],
@@ -102,7 +108,7 @@ export default function ReportsPage() {
   return (
     <PageLayout
       title="Financial Reports"
-      subtitle="Overview of revenue, profit, and monthly financial performance"
+      subtitle="Consolidated INR overview of revenue, FX-converted international invoices, expenses, and net profit"
     >
       {loading ? (
         <Box sx={{ py: 6, textAlign: "center" }}>
@@ -191,7 +197,7 @@ export default function ReportsPage() {
                           <TableCell sx={{ fontWeight: 600 }}>{row.month}</TableCell>
                           <TableCell>{row.year || currentYear}</TableCell>
                           <TableCell sx={{ fontWeight: 800, color: tokens.colors.primary.main }}>
-                            {row.currency ?? "₹"}{row.revenue?.toLocaleString()}
+                            {formatCurrency(row.revenue, row.currency || reportingCurrency)}
                           </TableCell>
                         </TableRow>
                       ))}

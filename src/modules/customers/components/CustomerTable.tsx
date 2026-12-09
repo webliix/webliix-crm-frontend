@@ -118,7 +118,7 @@ export function CustomerTable({
       headerName: "Lifetime Revenue",
       render: (_: any, row: CustomerResponse) => (
         <Typography variant="body2" fontWeight={700} color={tokens.colors.secondary[900]}>
-          {row.lifetimeValue ? formatCurrency(row.lifetimeValue) : "₹0"}
+          {formatCurrency(row.lifetimeValue || 0, row.preferredCurrency || "INR")}
         </Typography>
       ),
     },

@@ -37,6 +37,8 @@ import { PageLayout } from "@/shared/components/ui/layout";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
 import { tokens } from "@/theme/tokens";
 import { http } from "@/shared/services/http";
+import { formatCurrency, getCurrencySymbol } from "@/shared/utils/formatters";
+import { CURRENCY_OPTIONS } from "@/shared/constants/localization";
 
 interface Customer {
   id?: number;
@@ -60,6 +62,7 @@ interface QuotationItem {
   customerId?: number;
   projectId?: number;
   totalAmount: number;
+  currency?: string;
   subtotal?: number;
   taxAmount?: number;
   discount?: number;
@@ -117,6 +120,7 @@ export default function QuotationListPage() {
   // Create Form State
   const [formCustomerId, setFormCustomerId] = useState<number | "">("");
   const [formProjectId, setFormProjectId] = useState<number | "">("");
+  const [formCurrency, setFormCurrency] = useState<string>("INR");
   const [formIssueDate, setFormIssueDate] = useState(new Date().toISOString().split("T")[0]);
   const [formValidTill, setFormValidTill] = useState(
     new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
@@ -239,6 +243,7 @@ export default function QuotationListPage() {
       const payload = {
         customerId: formCustomerId,
         projectId: formProjectId || null,
+        currency: formCurrency,
         issueDate: formIssueDate,
         validTill: formValidTill,
         taxAmount: formTax || 0,
@@ -338,7 +343,7 @@ export default function QuotationListPage() {
                     </TableCell>
                     <TableCell>{q.customer?.contactPerson ?? "—"}</TableCell>
                     <TableCell sx={{ fontWeight: 800 }}>
-                      ₹{q.totalAmount?.toLocaleString()}
+                      {formatCurrency(q.totalAmount || 0, q.currency || "INR")}
                     </TableCell>
                     <TableCell>
                       {q.validUntil || q.validTill
@@ -412,7 +417,15 @@ export default function QuotationListPage() {
                 <Select
                   value={formCustomerId}
                   label="Client Customer"
-                  onChange={(e) => setFormCustomerId(Number(e.target.value))}
+                  onChange={(e) => {
+                    const cid = Number(e.target.value);
+                    setFormCustomerId(cid);
+                    if (!formProjectId) {
+                      const cust: any = customers.find((c: any) => c.id === cid);
+                      const cur = cust?.preferredCurrency || (cust?.country && cust.country.trim().toLowerCase() !== "india" ? "USD" : "INR");
+                      setFormCurrency(String(cur).toUpperCase());
+                    }
+                  }}
                 >
                   {customers.map((c: any) => (
                     <MenuItem key={c.id} value={c.id}>
@@ -427,7 +440,14 @@ export default function QuotationListPage() {
                 <Select
                   value={formProjectId}
                   label="Associated Project (Optional)"
-                  onChange={(e) => setFormProjectId(Number(e.target.value) || "")}
+                  onChange={(e) => {
+                    const pid = Number(e.target.value) || "";
+                    setFormProjectId(pid);
+                    if (pid) {
+                      const proj = projects.find((p: any) => p.id === pid);
+                      if (proj?.currency) setFormCurrency(String(proj.currency).toUpperCase());
+                    }
+                  }}
                 >
                   <MenuItem value="">None / Unassigned</MenuItem>
                   {projects.map((p: any) => (
@@ -439,8 +459,22 @@ export default function QuotationListPage() {
               </FormControl>
             </Box>
 
-            {/* Dates Row */}
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+            {/* Dates & Currency Row */}
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" }, gap: 2 }}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Quotation Currency</InputLabel>
+                <Select
+                  value={formCurrency}
+                  label="Quotation Currency"
+                  onChange={(e) => setFormCurrency(String(e.target.value))}
+                >
+                  {CURRENCY_OPTIONS.map((c) => (
+                    <MenuItem key={c.code} value={c.code}>
+                      {c.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
               <TextField
                 type="date"
                 label="Issue Date"
@@ -479,7 +513,7 @@ export default function QuotationListPage() {
                       <TableCell sx={{ fontWeight: 700, width: "35%" }}>Item Name</TableCell>
                       <TableCell sx={{ fontWeight: 700, width: "30%" }}>Description</TableCell>
                       <TableCell sx={{ fontWeight: 700, width: "12%" }}>Qty</TableCell>
-                      <TableCell sx={{ fontWeight: 700, width: "15%" }}>Unit Price (₹)</TableCell>
+                      <TableCell sx={{ fontWeight: 700, width: "15%" }}>Unit Price ({getCurrencySymbol(formCurrency).trim()})</TableCell>
                       <TableCell sx={{ width: "8%" }}></TableCell>
                     </TableRow>
                   </TableHead>
@@ -554,10 +588,10 @@ export default function QuotationListPage() {
               <Box sx={{ bgcolor: "action.hover", p: 2, borderRadius: 2, display: "grid", gap: 1 }}>
                 <Box sx={{ display: "flex", justifyContent: "space-between" }}>
                   <Typography variant="body2" color="text.secondary">Subtotal:</Typography>
-                  <Typography variant="body2" fontWeight={600}>₹{calculatedSubtotal.toLocaleString()}</Typography>
+                  <Typography variant="body2" fontWeight={600}>{formatCurrency(calculatedSubtotal, formCurrency)}</Typography>
                 </Box>
                 <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
-                  <Typography variant="body2" color="text.secondary">Tax Amount (₹):</Typography>
+                  <Typography variant="body2" color="text.secondary">Tax Amount ({getCurrencySymbol(formCurrency).trim()}):</Typography>
                   <TextField
                     type="number"
                     size="small"
@@ -567,7 +601,7 @@ export default function QuotationListPage() {
                   />
                 </Box>
                 <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
-                  <Typography variant="body2" color="text.secondary">Discount (₹):</Typography>
+                  <Typography variant="body2" color="text.secondary">Discount ({getCurrencySymbol(formCurrency).trim()}):</Typography>
                   <TextField
                     type="number"
                     size="small"
@@ -580,7 +614,7 @@ export default function QuotationListPage() {
                 <Box sx={{ display: "flex", justifyContent: "space-between" }}>
                   <Typography variant="subtitle1" fontWeight={800}>Grand Total:</Typography>
                   <Typography variant="subtitle1" fontWeight={800} color="primary.main">
-                    ₹{calculatedGrandTotal.toLocaleString()}
+                    {formatCurrency(calculatedGrandTotal, formCurrency)}
                   </Typography>
                 </Box>
               </Box>
@@ -663,7 +697,7 @@ export default function QuotationListPage() {
                     </strong>
                   </Typography>
                   <Typography variant="h6" fontWeight={800} color="primary.main" sx={{ mt: 1 }}>
-                    Total: ₹{selectedQuotation.totalAmount?.toLocaleString()}
+                    Total: {formatCurrency(selectedQuotation.totalAmount || 0, selectedQuotation.currency || "INR")}
                   </Typography>
                 </Box>
               </Box>
@@ -691,9 +725,9 @@ export default function QuotationListPage() {
                             <TableCell sx={{ fontWeight: 600 }}>{it.itemName}</TableCell>
                             <TableCell>{it.description || "—"}</TableCell>
                             <TableCell align="right">{it.quantity}</TableCell>
-                            <TableCell align="right">₹{it.unitPrice?.toLocaleString()}</TableCell>
+                            <TableCell align="right">{formatCurrency(it.unitPrice || 0, selectedQuotation.currency || "INR")}</TableCell>
                             <TableCell align="right" sx={{ fontWeight: 700 }}>
-                              ₹{((it.totalPrice != null ? it.totalPrice : it.quantity * it.unitPrice) || 0).toLocaleString()}
+                              {formatCurrency(((it.totalPrice != null ? it.totalPrice : it.quantity * it.unitPrice) || 0), selectedQuotation.currency || "INR")}
                             </TableCell>
                           </TableRow>
                         ))}

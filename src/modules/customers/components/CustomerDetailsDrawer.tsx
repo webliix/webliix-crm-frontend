@@ -387,7 +387,7 @@ export function CustomerDetailsDrawer({
                       Total Lifetime Value
                     </Typography>
                     <Typography variant="body2" fontWeight={700} color={tokens.colors.success[700]}>
-                      {customer.lifetimeValue ? formatCurrency(customer.lifetimeValue) : "₹0"}
+                      {formatCurrency(customer.lifetimeValue || 0, customer.preferredCurrency || "INR")}
                     </Typography>
                   </Box>
 

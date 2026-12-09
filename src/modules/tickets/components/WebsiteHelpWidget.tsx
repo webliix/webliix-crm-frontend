@@ -171,11 +171,11 @@ export function WebsiteHelpWidget() {
           bottom: 28,
           right: 28,
           zIndex: 1300,
-          background: `linear-gradient(135deg, ${tokens.colors.primary.main} 0%, ${tokens.colors.primary[700]} 100%)`,
-          boxShadow: "0 8px 24px rgba(30, 64, 175, 0.4)",
+          backgroundColor: tokens.colors.primary.main,
+          boxShadow: "0 8px 24px rgba(30, 64, 175, 0.35)",
           "&:hover": {
             transform: "scale(1.05)",
-            background: `linear-gradient(135deg, ${tokens.colors.primary[700]} 0%, ${tokens.colors.primary[800]} 100%)`,
+            backgroundColor: tokens.colors.primary[700],
           },
           transition: tokens.transitions.fast,
         }}

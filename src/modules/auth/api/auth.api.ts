@@ -10,8 +10,16 @@ export const authApi = {
     return http.post("/api/v1/auth/register", data);
   },
 
-  forgotPassword(email: string) {
-    return http.post("/api/v1/auth/forgot-password", { email });
+  forgotPassword(email: string, resetBaseUrl?: string) {
+    return http.post("/api/v1/auth/forgot-password", {
+      email,
+      portal: "CRM",
+      resetBaseUrl: resetBaseUrl || `${window.location.origin}/forgot-password`,
+    });
+  },
+
+  logout() {
+    return http.post("/api/v1/auth/logout");
   },
 
   verifyResetOtp(email: string, otp: string) {

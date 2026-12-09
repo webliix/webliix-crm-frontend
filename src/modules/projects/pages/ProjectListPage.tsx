@@ -34,12 +34,16 @@ import { tokens } from "@/theme/tokens";
 import { useNavigate } from "react-router-dom";
 import { projectApi, type ProjectItem, type CreateProjectPayload } from "../api/projectApi";
 import { http } from "@/shared/services/http";
+import { formatCurrency, getCurrencySymbol } from "@/shared/utils/formatters";
+import { CURRENCY_OPTIONS } from "@/shared/constants/localization";
 
 interface CustomerOption {
   id: number;
   companyName: string;
   contactPerson: string;
   email: string;
+  country?: string;
+  preferredCurrency?: string;
 }
 
 export default function ProjectListPage() {
@@ -65,6 +69,7 @@ export default function ProjectListPage() {
   const [editDialogOpen, setEditDialogOpen] = useState<boolean>(false);
   const [editingProjectId, setEditingProjectId] = useState<number | null>(null);
   const [editProjectName, setEditProjectName] = useState<string>("");
+  const [editProjectCurrency, setEditProjectCurrency] = useState<string>("INR");
   const [editProjectBudget, setEditProjectBudget] = useState<number>(0);
   const [editProjectStatus, setEditProjectStatus] = useState<string>("IN_PROGRESS");
   const [editProjectPriority, setEditProjectPriority] = useState<string>("MEDIUM");
@@ -84,6 +89,7 @@ export default function ProjectListPage() {
   const handleOpenEdit = (p: ProjectItem) => {
     setEditingProjectId(p.id);
     setEditProjectName(p.projectName || "");
+    setEditProjectCurrency((p.currency || "INR").toUpperCase());
     setEditProjectBudget(p.budget || 0);
     setEditProjectStatus(p.status || "IN_PROGRESS");
     setEditProjectPriority(p.priority || "MEDIUM");
@@ -105,6 +111,7 @@ export default function ProjectListPage() {
     try {
       const updated = await projectApi.updateProject(editingProjectId, {
         projectName: editProjectName.trim(),
+        currency: editProjectCurrency,
         budget: Number(editProjectBudget) || 0,
         status: editProjectStatus,
         priority: editProjectPriority,
@@ -637,7 +644,7 @@ export default function ProjectListPage() {
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
                     <AccountBalanceWalletOutlinedIcon sx={{ fontSize: 16, color: "primary.main" }} />
                     <Typography variant="caption" fontWeight="bold" color="text.primary">
-                      Budget: ₹{(project.budget || 0).toLocaleString()}
+                      Budget: {formatCurrency(project.budget || 0, project.currency || "INR")}
                     </Typography>
                   </Box>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
@@ -733,8 +740,21 @@ export default function ProjectListPage() {
               fullWidth
               label="Client Organization"
               value={formData.customerId || ""}
-              onChange={(e) => setFormData({ ...formData, customerId: Number(e.target.value) || undefined })}
-              helperText="Associated client account (notified automatically)"
+              onChange={(e) => {
+                const cid = Number(e.target.value) || undefined;
+                const selectedCust = customers.find((c) => c.id === cid);
+                const resolvedCurrency = selectedCust?.preferredCurrency
+                  ? selectedCust.preferredCurrency.toUpperCase()
+                  : selectedCust?.country && selectedCust.country.trim().toLowerCase() === "india"
+                    ? "INR"
+                    : "USD";
+                setFormData({
+                  ...formData,
+                  customerId: cid,
+                  currency: cid ? resolvedCurrency : formData.currency,
+                });
+              }}
+              helperText="Associated client account (defaults project currency automatically)"
             >
               <MenuItem value="">-- Select Client Organization --</MenuItem>
               {customers.map((c) => (
@@ -752,10 +772,11 @@ export default function ProjectListPage() {
                 value={formData.currency || "USD"}
                 onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
               >
-                <MenuItem value="USD">USD ($)</MenuItem>
-                <MenuItem value="INR">INR (₹)</MenuItem>
-                <MenuItem value="EUR">EUR (€)</MenuItem>
-                <MenuItem value="GBP">GBP (£)</MenuItem>
+                {CURRENCY_OPTIONS.map((c) => (
+                  <MenuItem key={c.code} value={c.code}>
+                    {c.label}
+                  </MenuItem>
+                ))}
               </TextField>
 
               <TextField
@@ -1032,7 +1053,7 @@ export default function ProjectListPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {editError && <Alert severity="error">{editError}</Alert>}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               label="Project Title"
               required
@@ -1042,7 +1063,21 @@ export default function ProjectListPage() {
               onChange={(e) => setEditProjectName(e.target.value)}
             />
             <TextField
-              label="Total Project Budget (₹)"
+              select
+              label="Currency"
+              fullWidth
+              size="small"
+              value={editProjectCurrency}
+              onChange={(e) => setEditProjectCurrency(e.target.value)}
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <MenuItem key={c.code} value={c.code}>
+                  {c.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label={`Total Project Budget (${getCurrencySymbol(editProjectCurrency).trim()})`}
               type="number"
               required
               fullWidth

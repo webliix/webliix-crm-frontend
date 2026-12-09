@@ -564,7 +564,7 @@ export default function UserListPage() {
                 <TableRow key={item.id} hover>
                   <TableCell>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-                      <Avatar sx={{ background: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)", fontWeight: "bold" }}>
+                      <Avatar sx={{ backgroundColor: "#4f46e5", fontWeight: "bold" }}>
                         {(item.firstName || item.email).charAt(0).toUpperCase()}
                       </Avatar>
                       <Box>

@@ -169,8 +169,9 @@ export function DocumentExplorer({
             onClick={() => setUploadDialogOpen(true)}
             sx={{
               fontWeight: 700,
-              background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
-              boxShadow: "0 4px 12px rgba(99, 102, 241, 0.25)",
+              backgroundColor: "#4f46e5",
+              "&:hover": { backgroundColor: "#4338ca" },
+              boxShadow: "0 4px 12px rgba(79, 70, 229, 0.25)",
             }}
           >
             Upload Document

@@ -21,15 +21,34 @@ export function createLeadColumns(handlers?: {
       render: (_val, row) => {
         const primaryName = row.contactPerson || row.companyName || "Website Inquiry";
         const secondaryInfo = row.companyName && row.contactPerson ? row.companyName : null;
+        const snippet = row.requirements ? row.requirements.replace(/\s+/g, " ").trim() : "";
 
         return (
-          <Box>
+          <Box sx={{ minWidth: 0 }}>
             <Typography variant="body2" fontWeight={600} color={tokens.colors.secondary[900]}>
               {primaryName}
             </Typography>
             {secondaryInfo && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="text.secondary" display="block">
                 {secondaryInfo}
+              </Typography>
+            )}
+            {snippet && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                  mt: 0.25,
+                  lineHeight: 1.35,
+                  maxWidth: 320,
+                }}
+                title={row.requirements}
+              >
+                {snippet}
               </Typography>
             )}
           </Box>
