@@ -339,6 +339,24 @@ export function CustomerDetailsDrawer({
 
                   <Box>
                     <Typography variant="caption" color="text.secondary" display="block">
+                      Client Portal Currency
+                    </Typography>
+                    <Typography variant="body2" fontWeight={700} color={tokens.colors.primary.main}>
+                      {customer.preferredCurrency || (customer.country?.toLowerCase() === "india" ? "INR" : "USD")}
+                    </Typography>
+                  </Box>
+
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      Client Portal Timezone
+                    </Typography>
+                    <Typography variant="body2" fontWeight={600} color={tokens.colors.secondary[900]}>
+                      {customer.timezone || (customer.country?.toLowerCase() === "india" ? "Asia/Kolkata" : "UTC")}
+                    </Typography>
+                  </Box>
+
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" display="block">
                       Website URL
                     </Typography>
                     {customer.website ? (

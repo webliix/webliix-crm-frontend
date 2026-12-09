@@ -1,11 +1,13 @@
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
+import MenuItem from "@mui/material/MenuItem";
 import SaveIcon from "@mui/icons-material/Save";
 import { AppDrawer } from "@/shared/components/ui/dialog";
 import { AppButton } from "@/shared/components/ui/button";
 import { AppTextField } from "@/shared/components/ui/form";
+import { CURRENCY_OPTIONS, TIMEZONE_OPTIONS, suggestLocalizationFromCountry } from "@/shared/constants/localization";
 import { useUpdateCustomer } from "../hooks/useCustomerMutations";
 import { tokens } from "@/theme/tokens";
 import type { CustomerResponse, CreateCustomerRequest } from "../types/customer.types";
@@ -18,10 +20,11 @@ interface CustomerEditDrawerProps {
 
 export function CustomerEditDrawer({ customer, open, onClose }: CustomerEditDrawerProps) {
   const updateMutation = useUpdateCustomer();
-  const { register, handleSubmit, reset } = useForm<CreateCustomerRequest>();
+  const { register, handleSubmit, reset, control } = useForm<CreateCustomerRequest>();
 
   useEffect(() => {
     if (customer) {
+      const suggested = suggestLocalizationFromCountry(customer.country);
       reset({
         companyName: customer.companyName,
         contactPerson: customer.contactPerson,
@@ -33,6 +36,8 @@ export function CustomerEditDrawer({ customer, open, onClose }: CustomerEditDraw
         city: customer.city,
         state: customer.state,
         country: customer.country,
+        preferredCurrency: customer.preferredCurrency || suggested.currency,
+        timezone: customer.timezone || suggested.timezone,
         lifetimeValue: customer.lifetimeValue,
         active: customer.active,
       });
@@ -147,6 +152,58 @@ export function CustomerEditDrawer({ customer, open, onClose }: CustomerEditDraw
                 Country
               </Typography>
               <AppTextField placeholder="India" {...register("country")} />
+            </Box>
+          </Box>
+
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+            <Box>
+              <Typography variant="caption" fontWeight={600} color={tokens.colors.secondary[700]} sx={{ mb: 0.5, display: "block" }}>
+                Client Portal Currency
+              </Typography>
+              <Controller
+                name="preferredCurrency"
+                control={control}
+                render={({ field }) => (
+                  <AppTextField
+                    select
+                    fullWidth
+                    value={field.value || "INR"}
+                    onChange={(e) => field.onChange(e.target.value)}
+                    helperText="Displayed in client's billing & invoices"
+                  >
+                    {CURRENCY_OPTIONS.map((opt) => (
+                      <MenuItem key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </MenuItem>
+                    ))}
+                  </AppTextField>
+                )}
+              />
+            </Box>
+
+            <Box>
+              <Typography variant="caption" fontWeight={600} color={tokens.colors.secondary[700]} sx={{ mb: 0.5, display: "block" }}>
+                Client Portal Timezone
+              </Typography>
+              <Controller
+                name="timezone"
+                control={control}
+                render={({ field }) => (
+                  <AppTextField
+                    select
+                    fullWidth
+                    value={field.value || "Asia/Kolkata"}
+                    onChange={(e) => field.onChange(e.target.value)}
+                    helperText="Used for client dates & portal timestamps"
+                  >
+                    {TIMEZONE_OPTIONS.map((tz) => (
+                      <MenuItem key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </MenuItem>
+                    ))}
+                  </AppTextField>
+                )}
+              />
             </Box>
           </Box>
 

@@ -53,8 +53,9 @@ import { useUpdateProfile } from "@/modules/profile/hooks/useUpdateProfile";
 import { useChangePassword } from "@/modules/profile/hooks/useChangePassword";
 import { notificationService } from "@/shared/notifications/notification.service";
 import { tokens } from "@/theme/tokens";
-import { profileApi, type ApiTokenRecord } from "@/modules/profile/services/profileApi";
+import { profileApi, type ApiTokenRecord, type UserSessionRecord, type LoginActivityRecord } from "@/modules/profile/services/profileApi";
 import { userNotificationApi } from "@/shared/notifications/userNotificationApi";
+import { formatDateTime, formatRelativeTime } from "@/shared/utils/formatters";
 
 interface ProfileFormData {
   firstName: string;
@@ -71,16 +72,6 @@ interface PasswordFormData {
   currentPassword: string;
   newPassword: string;
   confirmPassword: string;
-}
-
-interface ActiveSessionItem {
-  id: string;
-  device: string;
-  browser: string;
-  ipAddress: string;
-  location: string;
-  lastActive: string;
-  current: boolean;
 }
 
 export default function ProfilePage() {
@@ -120,27 +111,10 @@ export default function ProfilePage() {
   const [newTokenName, setNewTokenName] = useState("");
   const [newTokenScope, setNewTokenScope] = useState<"Read-Only" | "Full Admin">("Read-Only");
 
-  // Active Sessions
-  const [activeSessions, setActiveSessions] = useState<ActiveSessionItem[]>([
-    {
-      id: "sess-1",
-      device: "Windows PC (Desktop)",
-      browser: "Google Chrome 122.0",
-      ipAddress: "127.0.0.1",
-      location: "New Delhi, India",
-      lastActive: "Just now",
-      current: true,
-    },
-    {
-      id: "sess-2",
-      device: "iPhone 15 Pro",
-      browser: "Mobile Safari 17.2",
-      ipAddress: "192.168.1.15",
-      location: "New Delhi, India",
-      lastActive: "2 hours ago",
-      current: false,
-    },
-  ]);
+  // Real Active Sessions & Login Activity from Backend
+  const [activeSessions, setActiveSessions] = useState<UserSessionRecord[]>([]);
+  const [loginActivity, setLoginActivity] = useState<LoginActivityRecord[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
 
   const {
     register: registerProfile,
@@ -173,7 +147,23 @@ export default function ProfilePage() {
     }
   }, [user, resetProfile]);
 
-  // Load API Tokens & Notification Preferences from backend REST API
+  const loadSessionsAndActivity = async () => {
+    setSessionsLoading(true);
+    try {
+      const [sessions, activity] = await Promise.all([
+        profileApi.getActiveSessions(),
+        profileApi.getLoginActivity(),
+      ]);
+      setActiveSessions(sessions || []);
+      setLoginActivity(activity || []);
+    } catch (_) {
+      // ignore fallback
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  // Load API Tokens, Sessions, Login Activity & Notification Preferences from backend REST API
   useEffect(() => {
     async function loadBackendData() {
       try {
@@ -188,11 +178,14 @@ export default function ProfilePage() {
           setNotifPreferences((prev) => ({
             ...prev,
             emailLeads: prefs.leadNotifications ?? true,
-            emailSecurity: true,
+            emailSecurity: prefs.emailEnabled ?? true,
             emailSystem: prefs.ticketNotifications ?? false,
+            pushLeads: prefs.pushEnabled ?? true,
           }));
         }
       } catch (_) {}
+
+      loadSessionsAndActivity();
     }
 
     if (user) {
@@ -291,9 +284,24 @@ export default function ProfilePage() {
     }
   };
 
-  const handleRevokeSession = (id: string) => {
-    setActiveSessions((prev) => prev.filter((s) => s.id !== id));
-    notificationService.success("Session terminated cleanly");
+  const handleRevokeSession = async (id: number) => {
+    try {
+      await profileApi.revokeSession(id);
+      setActiveSessions((prev) => prev.filter((s) => s.id !== id));
+      notificationService.success("Session terminated cleanly");
+    } catch {
+      notificationService.error("Failed to terminate session");
+    }
+  };
+
+  const handleRevokeOtherSessions = async () => {
+    try {
+      const count = await profileApi.revokeOtherSessions();
+      await loadSessionsAndActivity();
+      notificationService.success(`Terminated ${count} other session(s)`);
+    } catch {
+      notificationService.error("Failed to terminate other sessions");
+    }
   };
 
   const calculatePasswordStrength = (pass: string) => {
@@ -883,7 +891,17 @@ export default function ProfilePage() {
                   <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 2 }}>
                     <AppButton
                       appVariant="primary"
-                      onClick={() => notificationService.success("Notification preferences saved!")}
+                      onClick={async () => {
+                        const targetId = user?.id ? (typeof user.id === "number" ? user.id : parseInt(String(user.id), 10)) : 1;
+                        await userNotificationApi.updatePreferences({
+                          userId: targetId,
+                          emailEnabled: notifPreferences.emailSecurity,
+                          pushEnabled: notifPreferences.pushLeads,
+                          leadNotifications: notifPreferences.emailLeads,
+                          ticketNotifications: notifPreferences.emailSystem,
+                        });
+                        notificationService.success("Notification preferences saved!");
+                      }}
                     >
                       Save Preferences
                     </AppButton>
@@ -989,45 +1007,119 @@ export default function ProfilePage() {
             {activeTab === 4 && (
               <Box sx={{ display: "grid", gap: 4 }}>
                 <Box>
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2, mb: 2 }}>
+                    <Box>
+                      <Typography variant="h6" fontWeight={700} color={tokens.colors.secondary[900]}>
+                        Active Logged-In Device Sessions
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Live device sessions verified by the backend session registry.
+                      </Typography>
+                    </Box>
+                    <Box sx={{ display: "flex", gap: 1 }}>
+                      <AppButton size="small" appVariant="secondary" onClick={loadSessionsAndActivity} disabled={sessionsLoading}>
+                        {sessionsLoading ? "Checking..." : "Refresh Sessions"}
+                      </AppButton>
+                      {activeSessions.some((s) => !s.current) && (
+                        <AppButton size="small" color="error" onClick={handleRevokeOtherSessions}>
+                          Sign Out Other Devices
+                        </AppButton>
+                      )}
+                    </Box>
+                  </Box>
+
+                  {activeSessions.length === 0 ? (
+                    <AppCard padding="md" cardVariant="outlined">
+                      <Typography variant="body2" color="text.secondary">
+                        No tracked sessions found yet for older logins. Log in again to bind a tracked session ID.
+                      </Typography>
+                    </AppCard>
+                  ) : (
+                    <Box sx={{ display: "grid", gap: 2 }}>
+                      {activeSessions.map((sess) => (
+                        <AppCard key={sess.id} padding="md" cardVariant="outlined">
+                          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 2 }}>
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                              <DevicesOutlinedIcon sx={{ fontSize: 28, color: tokens.colors.primary.main }} />
+                              <Box>
+                                <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                                  <Typography variant="subtitle2" fontWeight={700}>
+                                    {sess.deviceName || "Desktop"} ({sess.os || "Unknown OS"}) — {sess.browser || "Web Browser"}
+                                  </Typography>
+                                  <Chip label={sess.portal || "CRM"} size="small" variant="outlined" sx={{ fontWeight: 700, fontSize: 11 }} />
+                                  {sess.current && <AppStatusChip status="CURRENT SESSION" statusType="success" />}
+                                </Box>
+                                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+                                  IP: {sess.ipAddress || "Unknown"} • Logged in {formatDateTime(sess.loginAt)} • Last active {formatRelativeTime(sess.lastActiveAt)}
+                                </Typography>
+                              </Box>
+                            </Box>
+
+                            {!sess.current && (
+                              <AppButton
+                                size="small"
+                                color="error"
+                                onClick={() => handleRevokeSession(sess.id)}
+                              >
+                                Terminate Session
+                              </AppButton>
+                            )}
+                          </Box>
+                        </AppCard>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+
+                <Box>
                   <Typography variant="h6" fontWeight={700} color={tokens.colors.secondary[900]} sx={{ mb: 1 }}>
-                    Active Logged-In Device Sessions
+                    Recent Login &amp; Authentication Activity
                   </Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Devices currently authenticated with your Webliix CRM credentials.
+                    Server-audited login events recorded for your account.
                   </Typography>
 
-                  <Box sx={{ display: "grid", gap: 2 }}>
-                    {activeSessions.map((sess) => (
-                      <AppCard key={sess.id} padding="md" cardVariant="outlined">
-                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 2 }}>
-                          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                            <DevicesOutlinedIcon sx={{ fontSize: 28, color: tokens.colors.primary.main }} />
-                            <Box>
-                              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                                <Typography variant="subtitle2" fontWeight={700}>
-                                  {sess.device} — {sess.browser}
-                                </Typography>
-                                {sess.current && <AppStatusChip status="CURRENT SESSION" statusType="success" />}
-                              </Box>
-                              <Typography variant="caption" color="text.secondary">
-                                IP: {sess.ipAddress} • {sess.location} • Last active {sess.lastActive}
-                              </Typography>
-                            </Box>
-                          </Box>
-
-                          {!sess.current && (
-                            <AppButton
-                              size="small"
-                              color="error"
-                              onClick={() => handleRevokeSession(sess.id)}
-                            >
-                              Terminate Session
-                            </AppButton>
-                          )}
-                        </Box>
-                      </AppCard>
-                    ))}
-                  </Box>
+                  <TableContainer component={AppCard} padding="none" cardVariant="outlined">
+                    <Table size="small">
+                      <TableHead sx={{ backgroundColor: tokens.colors.secondary[50] }}>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 700 }}>Account</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Device &amp; Browser</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>IP Address</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Timestamp</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {loginActivity.length === 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={5} align="center" sx={{ py: 3, color: "text.secondary" }}>
+                              No recorded login history yet.
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          loginActivity.map((act) => (
+                            <TableRow key={act.id} hover>
+                              <TableCell sx={{ fontWeight: 600 }}>{act.accountName || fullName}</TableCell>
+                              <TableCell>
+                                {act.device || "Desktop"} — {act.browser || "Browser"}
+                              </TableCell>
+                              <TableCell sx={{ fontFamily: "monospace", fontSize: "0.8rem" }}>
+                                {act.ipAddress || "Unknown"}
+                              </TableCell>
+                              <TableCell>
+                                <AppStatusChip
+                                  status={act.status}
+                                  statusType={act.status === "SUCCESS" ? "success" : "error"}
+                                />
+                              </TableCell>
+                              <TableCell>{formatDateTime(act.timestamp)}</TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
                 </Box>
               </Box>
             )}

@@ -11,6 +11,8 @@ export interface CustomerResponse {
   city?: string;
   state?: string;
   country?: string;
+  preferredCurrency?: string;
+  timezone?: string;
   lifetimeValue?: number;
   customerSince?: string;
   active?: boolean;
@@ -36,6 +38,8 @@ export interface CreateCustomerRequest {
   city?: string;
   state?: string;
   country?: string;
+  preferredCurrency?: string;
+  timezone?: string;
   lifetimeValue?: number;
   customerSince?: string;
   active?: boolean;

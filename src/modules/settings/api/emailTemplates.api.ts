@@ -92,8 +92,11 @@ export const emailTemplatesApi = {
     return res.data?.data;
   },
 
-  async preview(id: number, htmlContent?: string): Promise<string> {
-    const res = await http.post(`/api/v1/email-templates/${id}/preview`, htmlContent ? { htmlContent } : {});
+  async preview(id: number, htmlContent?: string, variables?: Record<string, string>): Promise<string> {
+    const res = await http.post(`/api/v1/email-templates/${id}/preview`, {
+      ...(htmlContent ? { htmlContent } : {}),
+      ...(variables ? { variables } : {}),
+    });
     return res.data?.data ?? "";
   },
 

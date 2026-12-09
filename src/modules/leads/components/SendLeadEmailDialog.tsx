@@ -47,12 +47,12 @@ export function SendLeadEmailDialog({
   useEffect(() => {
     if (open) {
       const email = lead?.email || "";
-      const name = lead?.contactPerson || lead?.companyName || "there";
+      const name = lead?.contactPerson || lead?.companyName || "";
       setRecipientEmail(email);
-      setRecipientName(name === "there" ? "" : name);
-      setSubject(`Webliix Solutions – Follow-up regarding your project inquiry`);
+      setRecipientName(name);
+      setSubject("");
       setMessage(
-        `Dear ${name},\n\nThank you for your interest in Webliix! We received your project details and requirements.\n\nOur engineering team would love to schedule a quick 15-minute discovery consultation to discuss your technical architecture, timeline, and deliverables.\n\nPlease feel free to reply directly to this email or book a time that works best for you.\n\nBest regards,\nWebliix Team`
+        "Thank you for reaching out to Webliix. We have reviewed your inquiry and project goals.\n\nOur engineering team would be glad to connect for a quick 15-minute discovery consultation to review timeline, technical scope, and next steps."
       );
       setCtaText("Discuss Your Project");
       setCtaUrl("https://webliix.com/contact");
@@ -60,6 +60,25 @@ export function SendLeadEmailDialog({
       setSentSuccess(false);
     }
   }, [lead, open]);
+
+  useEffect(() => {
+    if (!open || !activeTemplate) return;
+    if (!subject.trim()) {
+      const tplSubject = activeTemplate.subject || "";
+      if (tplSubject && !tplSubject.includes("{{SUBJECT}}")) {
+        const name = recipientName || lead?.contactPerson || lead?.companyName || "Valued Client";
+        setSubject(
+          tplSubject
+            .replace(/\{\{NAME\}\}/gi, name)
+            .replace(/\{\{LEAD_NAME\}\}/gi, name)
+            .replace(/\{\{CLIENT_NAME\}\}/gi, name)
+            .replace(/\{\{COMPANY_NAME\}\}/gi, lead?.companyName || name)
+        );
+      } else {
+        setSubject("Webliix Solutions – Follow-up regarding your project inquiry");
+      }
+    }
+  }, [open, activeTemplate, lead, recipientName]);
 
   const handleTemplateSelect = (nextKey: string) => {
     setTemplateKey(nextKey);

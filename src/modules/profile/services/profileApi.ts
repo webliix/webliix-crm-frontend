@@ -29,6 +29,33 @@ export interface ApiTokenRecord {
   expiresAt: string;
 }
 
+export interface UserSessionRecord {
+  id: number;
+  sessionId: string;
+  portal: string;
+  deviceName: string;
+  browser: string;
+  os: string;
+  ipAddress: string;
+  loginAt: string;
+  lastActiveAt: string;
+  expiresAt?: string;
+  current: boolean;
+  revoked: boolean;
+}
+
+export interface LoginActivityRecord {
+  id: number;
+  accountName: string;
+  action: string;
+  status: string;
+  ipAddress?: string;
+  userAgent?: string;
+  browser?: string;
+  device?: string;
+  timestamp: string;
+}
+
 export const profileApi = {
   async getProfile(): Promise<ExtendedUserProfile> {
     const res = await http.get("/api/v1/auth/me");
@@ -62,5 +89,24 @@ export const profileApi = {
     } catch {
       return [];
     }
+  },
+
+  async getActiveSessions(): Promise<UserSessionRecord[]> {
+    const res = await http.get("/api/v1/auth/sessions");
+    return res.data?.data ?? [];
+  },
+
+  async revokeSession(sessionRowId: number | string): Promise<void> {
+    await http.delete(`/api/v1/auth/sessions/${sessionRowId}`);
+  },
+
+  async revokeOtherSessions(): Promise<number> {
+    const res = await http.delete("/api/v1/auth/sessions/others");
+    return res.data?.data ?? 0;
+  },
+
+  async getLoginActivity(): Promise<LoginActivityRecord[]> {
+    const res = await http.get("/api/v1/auth/login-activity");
+    return res.data?.data ?? [];
   },
 };

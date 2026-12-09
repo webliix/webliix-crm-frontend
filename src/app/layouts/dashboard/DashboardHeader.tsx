@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Box from "@mui/material/Box";
 import Avatar from "@mui/material/Avatar";
 import Menu from "@mui/material/Menu";
@@ -15,6 +15,7 @@ import { useAppSelector } from "@/app/store/redux";
 import { selectUser, selectAuthenticated } from "@/modules/auth/store/selectors";
 import { useLogout } from "@/modules/auth/hooks/useLogout";
 import { notificationService } from "@/shared/notifications/notification.service";
+import { userNotificationApi } from "@/shared/notifications/userNotificationApi";
 import { NotificationDrawer } from "@/shared/components/ui/notification/NotificationDrawer";
 import { messages } from "@/shared/constants/messages";
 import { AppIconButton } from "@/shared/components/ui/button";
@@ -35,6 +36,23 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!authenticated) {
+      setUnreadCount(0);
+      return;
+    }
+    let mounted = true;
+    userNotificationApi
+      .getUnreadCount()
+      .then((count) => {
+        if (mounted) setUnreadCount(count);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [authenticated, user?.email]);
 
   const open = Boolean(anchorEl);
 

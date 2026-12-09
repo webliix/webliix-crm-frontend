@@ -1,10 +1,13 @@
-import { useForm } from "react-hook-form";
+import { useState, useEffect } from "react";
+import { useForm, Controller } from "react-hook-form";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
+import MenuItem from "@mui/material/MenuItem";
 import AddIcon from "@mui/icons-material/Add";
 import { AppDrawer } from "@/shared/components/ui/dialog";
 import { AppButton } from "@/shared/components/ui/button";
 import { AppTextField } from "@/shared/components/ui/form";
+import { CURRENCY_OPTIONS, TIMEZONE_OPTIONS, suggestLocalizationFromCountry } from "@/shared/constants/localization";
 import { useCreateCustomer } from "../hooks/useCustomerMutations";
 import { tokens } from "@/theme/tokens";
 import type { CreateCustomerRequest } from "../types/customer.types";
@@ -16,12 +19,25 @@ interface CustomerCreateDrawerProps {
 
 export function CustomerCreateDrawer({ open, onClose }: CustomerCreateDrawerProps) {
   const createMutation = useCreateCustomer();
-  const { register, handleSubmit, reset } = useForm<CreateCustomerRequest>({
+  const [manualLocalizationOverride, setManualLocalizationOverride] = useState(false);
+  const { register, handleSubmit, reset, control, watch, setValue } = useForm<CreateCustomerRequest>({
     defaultValues: {
       active: true,
       country: "India",
+      preferredCurrency: "INR",
+      timezone: "Asia/Kolkata",
     },
   });
+
+  const watchedCountry = watch("country");
+
+  useEffect(() => {
+    if (!manualLocalizationOverride && watchedCountry !== undefined) {
+      const suggested = suggestLocalizationFromCountry(watchedCountry);
+      setValue("preferredCurrency", suggested.currency);
+      setValue("timezone", suggested.timezone);
+    }
+  }, [watchedCountry, manualLocalizationOverride, setValue]);
 
   const onSubmit = (data: CreateCustomerRequest) => {
     createMutation.mutate(
@@ -31,6 +47,7 @@ export function CustomerCreateDrawer({ open, onClose }: CustomerCreateDrawerProp
       },
       {
         onSuccess: () => {
+          setManualLocalizationOverride(false);
           reset();
           onClose();
         },
@@ -144,6 +161,64 @@ export function CustomerCreateDrawer({ open, onClose }: CustomerCreateDrawerProp
                 Country
               </Typography>
               <AppTextField placeholder="India" {...register("country")} />
+            </Box>
+          </Box>
+
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+            <Box>
+              <Typography variant="caption" fontWeight={600} color={tokens.colors.secondary[700]} sx={{ mb: 0.5, display: "block" }}>
+                Client Portal Currency
+              </Typography>
+              <Controller
+                name="preferredCurrency"
+                control={control}
+                render={({ field }) => (
+                  <AppTextField
+                    select
+                    fullWidth
+                    value={field.value || "INR"}
+                    onChange={(e) => {
+                      setManualLocalizationOverride(true);
+                      field.onChange(e.target.value);
+                    }}
+                    helperText="Displayed across client's billing & invoices"
+                  >
+                    {CURRENCY_OPTIONS.map((opt) => (
+                      <MenuItem key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </MenuItem>
+                    ))}
+                  </AppTextField>
+                )}
+              />
+            </Box>
+
+            <Box>
+              <Typography variant="caption" fontWeight={600} color={tokens.colors.secondary[700]} sx={{ mb: 0.5, display: "block" }}>
+                Client Portal Timezone
+              </Typography>
+              <Controller
+                name="timezone"
+                control={control}
+                render={({ field }) => (
+                  <AppTextField
+                    select
+                    fullWidth
+                    value={field.value || "Asia/Kolkata"}
+                    onChange={(e) => {
+                      setManualLocalizationOverride(true);
+                      field.onChange(e.target.value);
+                    }}
+                    helperText="Used for client dates & portal timestamps"
+                  >
+                    {TIMEZONE_OPTIONS.map((tz) => (
+                      <MenuItem key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </MenuItem>
+                    ))}
+                  </AppTextField>
+                )}
+              />
             </Box>
           </Box>
 

@@ -47,8 +47,24 @@ function mapBackendToUI(item: BackendNotificationItem): NotificationItem {
 
   if (refType.includes("LEAD")) {
     category = "leads";
-    actionUrl = "/crm/leads";
+    actionUrl = "/leads";
     actionLabel = `View Lead #${item.referenceId || "Detail"}`;
+  } else if (refType.includes("TICKET")) {
+    category = "comments";
+    actionUrl = "/tickets";
+    actionLabel = `View Ticket #${item.referenceId || "Queue"}`;
+  } else if (refType.includes("PROJECT")) {
+    category = "system";
+    actionUrl = item.referenceId ? `/projects/${item.referenceId}` : "/projects";
+    actionLabel = "Open Project";
+  } else if (refType.includes("INVOICE") || refType.includes("PAYMENT")) {
+    category = "system";
+    actionUrl = "/invoices";
+    actionLabel = "Open Billing";
+  } else if (refType.includes("PAYROLL")) {
+    category = "system";
+    actionUrl = "/payroll";
+    actionLabel = "View Payroll";
   } else if (refType.includes("BLOG") || refType.includes("COMMENT")) {
     category = "comments";
     actionUrl = "/blog";

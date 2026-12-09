@@ -37,6 +37,16 @@ export const userNotificationApi = {
     }
   },
 
+  async getUnreadCount(): Promise<number> {
+    try {
+      const res = await http.get("/api/v1/notifications/unread-count");
+      const val = res.data?.data;
+      return typeof val === "number" ? val : 0;
+    } catch {
+      return 0;
+    }
+  },
+
   async markAsRead(id: number | string): Promise<void> {
     await http.put(`/api/v1/notifications/${id}/read`);
   },

@@ -21,6 +21,12 @@ import Alert from "@mui/material/Alert";
 import Switch from "@mui/material/Switch";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import CircularProgress from "@mui/material/CircularProgress";
+import MenuItem from "@mui/material/MenuItem";
+import IconButton from "@mui/material/IconButton";
+import Dialog from "@mui/material/Dialog";
+import DialogTitle from "@mui/material/DialogTitle";
+import DialogContent from "@mui/material/DialogContent";
+import DialogActions from "@mui/material/DialogActions";
 
 import SettingsIcon from "@mui/icons-material/Settings";
 import PaymentIcon from "@mui/icons-material/Payment";
@@ -30,20 +36,26 @@ import SaveIcon from "@mui/icons-material/Save";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import EmailIcon from "@mui/icons-material/Email";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import AddIcon from "@mui/icons-material/Add";
 
 import { PageLayout } from "@/shared/components/ui/layout";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
 import { http } from "@/shared/services/http";
 import { env } from "@/config/env";
+import { CURRENCY_OPTIONS, TIMEZONE_OPTIONS } from "@/shared/constants/localization";
 import { EmailTemplatesManager } from "../components/EmailTemplatesManager";
 
 interface SystemSetting {
   id?: number;
   settingKey?: string;
   settingValue?: string;
+  settingGroup?: string;
   key?: string;
   value?: string;
   description?: string;
+  editable?: boolean;
 }
 
 interface BillingPlan {
@@ -80,14 +92,25 @@ export default function SettingsPage() {
   const [tabIndex, setTabIndex] = useState(!isNaN(initialTab) && initialTab >= 0 && initialTab <= 5 ? initialTab : 0);
   const [loading, setLoading] = useState(true);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savingGeneral, setSavingGeneral] = useState(false);
 
   // System Settings State
   const [settings, setSettings] = useState<SystemSetting[]>([]);
-  const [appName, setAppName] = useState("Webliix Hub Enterprise");
-  const [supportEmail, setSupportEmail] = useState("support@webliix.com");
-  const [currency, setCurrency] = useState("USD ($)");
-  const [timezone, setTimezone] = useState("UTC+05:30 (IST)");
-  const [storageProvider, setStorageProvider] = useState("Local / Cloudinary");
+  const [appName, setAppName] = useState("");
+  const [supportEmail, setSupportEmail] = useState("");
+  const [currency, setCurrency] = useState("INR");
+  const [timezone, setTimezone] = useState("Asia/Kolkata");
+  const [storageProvider, setStorageProvider] = useState("");
+  const [invoiceRemindersEnabled, setInvoiceRemindersEnabled] = useState(true);
+
+  // Edit / Create Raw Setting Modal State
+  const [settingModalOpen, setSettingModalOpen] = useState(false);
+  const [editingSettingKey, setEditingSettingKey] = useState("");
+  const [editingSettingValue, setEditingSettingValue] = useState("");
+  const [editingSettingGroup, setEditingSettingGroup] = useState("GENERAL");
+  const [editingSettingDesc, setEditingSettingDesc] = useState("");
+  const [savingRawSetting, setSavingRawSetting] = useState(false);
 
   // Billing Plans State
   const [plans, setPlans] = useState<BillingPlan[]>([]);
@@ -101,6 +124,32 @@ export default function SettingsPage() {
   const [savingRules, setSavingRules] = useState(false);
   const [rulesSuccess, setRulesSuccess] = useState(false);
 
+  const applyLoadedSettings = (list: SystemSetting[]) => {
+    setSettings(list);
+    const findVal = (key: string, fallback = "") => {
+      const found = list.find((s) => (s.settingKey || s.key) === key);
+      return found ? (found.settingValue ?? found.value ?? fallback) : fallback;
+    };
+    setAppName(findVal("app.name", "Webliix Hub Enterprise"));
+    setSupportEmail(findVal("app.support_email", "support@webliix.com"));
+    setCurrency(findVal("app.default_currency", "INR"));
+    setTimezone(findVal("app.timezone", "Asia/Kolkata"));
+    setStorageProvider(findVal("app.storage_provider", "Cloudinary CDN / Local"));
+    const reminderVal = findVal("automation.invoice_reminders.enabled", "true");
+    setInvoiceRemindersEnabled(reminderVal.toLowerCase() !== "false");
+  };
+
+  const refreshSettingsOnly = async () => {
+    try {
+      const res = await http.get("/api/v1/settings");
+      const raw = res.data?.data ?? res.data;
+      const list: SystemSetting[] = Array.isArray(raw) ? raw : raw?.content || [];
+      applyLoadedSettings(list);
+    } catch (err) {
+      console.error("Failed to refresh settings:", err);
+    }
+  };
+
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
@@ -112,10 +161,10 @@ export default function SettingsPage() {
     ]).then(([settingsRes, plansRes, monRes]) => {
       if (!isMounted) return;
 
-      if (settingsRes.status === "fulfilled" && settingsRes.value.data?.data) {
-        const raw = settingsRes.value.data.data;
-        const list = Array.isArray(raw) ? raw : raw.content || [];
-        setSettings(list);
+      if (settingsRes.status === "fulfilled") {
+        const raw = settingsRes.value.data?.data ?? settingsRes.value.data;
+        const list: SystemSetting[] = Array.isArray(raw) ? raw : raw?.content || [];
+        applyLoadedSettings(list);
       }
 
       if (plansRes.status === "fulfilled" && plansRes.value.data?.data) {
@@ -158,18 +207,82 @@ export default function SettingsPage() {
   }, [tabIndex]);
 
   const handleSaveSettings = async () => {
+    setSavingGeneral(true);
+    setSaveError(null);
+    setSaveSuccess(false);
     try {
-      await http.post("/api/v1/settings", {
-        key: "app.name",
-        value: appName,
-        description: "Application Name",
-      }).catch(() => null);
+      await http.put("/api/v1/settings/batch", [
+        { settingKey: "app.name", settingValue: appName.trim(), settingGroup: "GENERAL", description: "Application Display Name", dataType: "STRING", editable: true },
+        { settingKey: "app.support_email", settingValue: supportEmail.trim(), settingGroup: "GENERAL", description: "Support & Inquiries Email", dataType: "STRING", editable: true },
+        { settingKey: "app.default_currency", settingValue: currency.trim(), settingGroup: "GENERAL", description: "Default CRM Reporting Currency", dataType: "STRING", editable: true },
+        { settingKey: "app.timezone", settingValue: timezone.trim(), settingGroup: "GENERAL", description: "Default System Timezone", dataType: "STRING", editable: true },
+        { settingKey: "app.storage_provider", settingValue: storageProvider.trim(), settingGroup: "GENERAL", description: "Active Asset Storage Driver", dataType: "STRING", editable: true },
+        { settingKey: "automation.invoice_reminders.enabled", settingValue: String(invoiceRemindersEnabled), settingGroup: "AUTOMATION", description: "Automated Scheduled Invoice Reminders", dataType: "BOOLEAN", editable: true },
+        { settingKey: "notify.invoice.overdue.scheduler", settingValue: String(invoiceRemindersEnabled), settingGroup: "NOTIFICATIONS", description: "Overdue Invoice Scheduler Toggle", dataType: "BOOLEAN", editable: true },
+      ]);
 
+      // Also sync notifications_config rule if loaded or directly on backend
+      if (notificationConfig) {
+        const syncedRules = notificationConfig.rules.map((r) =>
+          r.key === "invoice_due" ? { ...r, emailEnabled: invoiceRemindersEnabled } : r
+        );
+        await http.put("/api/v1/settings/notifications", {
+          globalEmailEnabled: notificationConfig.globalEmailEnabled,
+          globalInAppEnabled: notificationConfig.globalInAppEnabled,
+          rules: syncedRules.map((r) => ({ key: r.key, emailEnabled: r.emailEnabled, inAppEnabled: r.inAppEnabled })),
+        }).catch(() => null);
+      }
+
+      await refreshSettingsOnly();
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3500);
-    } catch {
+    } catch (err: any) {
+      setSaveError(err?.response?.data?.message || "Failed to save general platform settings.");
+    } finally {
+      setSavingGeneral(false);
+    }
+  };
+
+  const handleOpenRawSettingModal = (existing?: SystemSetting) => {
+    setEditingSettingKey(existing ? (existing.settingKey || existing.key || "") : "");
+    setEditingSettingValue(existing ? (existing.settingValue ?? existing.value ?? "") : "");
+    setEditingSettingGroup(existing?.settingGroup || "GENERAL");
+    setEditingSettingDesc(existing?.description || "");
+    setSettingModalOpen(true);
+  };
+
+  const handleSaveRawSetting = async () => {
+    if (!editingSettingKey.trim()) return;
+    setSavingRawSetting(true);
+    try {
+      await http.put("/api/v1/settings/batch", [
+        {
+          settingKey: editingSettingKey.trim(),
+          settingValue: editingSettingValue,
+          settingGroup: editingSettingGroup.trim() || "GENERAL",
+          description: editingSettingDesc.trim() || undefined,
+          dataType: "STRING",
+          editable: true,
+        },
+      ]);
+      await refreshSettingsOnly();
+      setSettingModalOpen(false);
       setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3500);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (err: any) {
+      setSaveError(err?.response?.data?.message || "Failed to save configuration key.");
+    } finally {
+      setSavingRawSetting(false);
+    }
+  };
+
+  const handleDeleteRawSetting = async (key: string) => {
+    if (!window.confirm(`Delete setting key "${key}"?`)) return;
+    try {
+      await http.delete(`/api/v1/settings/${encodeURIComponent(key)}`);
+      await refreshSettingsOnly();
+    } catch (err: any) {
+      setSaveError(err?.response?.data?.message || `Unable to delete setting "${key}".`);
     }
   };
 
@@ -201,6 +314,7 @@ export default function SettingsPage() {
       if (res.data?.data) {
         setNotificationConfig(res.data.data);
       }
+      await refreshSettingsOnly();
       setRulesSuccess(true);
       setTimeout(() => setRulesSuccess(false), 3500);
     } catch (err: any) {
@@ -256,6 +370,11 @@ export default function SettingsPage() {
                     Settings successfully updated and synced with backend storage!
                   </Alert>
                 )}
+                {saveError && (
+                  <Alert severity="error" sx={{ mb: 3 }} onClose={() => setSaveError(null)}>
+                    {saveError}
+                  </Alert>
+                )}
 
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)" }, gap: 3 }}>
                   <TextField
@@ -272,16 +391,30 @@ export default function SettingsPage() {
                   />
                   <TextField
                     fullWidth
-                    label="Default Billing Currency"
+                    select
+                    label="Default CRM Billing Currency"
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value)}
-                  />
+                  >
+                    {CURRENCY_OPTIONS.map((opt) => (
+                      <MenuItem key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                   <TextField
                     fullWidth
-                    label="System Timezone"
+                    select
+                    label="Default System Timezone"
                     value={timezone}
                     onChange={(e) => setTimezone(e.target.value)}
-                  />
+                  >
+                    {TIMEZONE_OPTIONS.map((tz) => (
+                      <MenuItem key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                   <TextField
                     fullWidth
                     label="Active Storage Driver"
@@ -298,35 +431,110 @@ export default function SettingsPage() {
                   />
                 </Box>
 
-                <Divider sx={{ my: 3 }} />
+                <Box sx={{ mt: 3, p: 2, borderRadius: 2, bgcolor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={invoiceRemindersEnabled}
+                        onChange={(e) => setInvoiceRemindersEnabled(e.target.checked)}
+                        color="primary"
+                      />
+                    }
+                    label={
+                      <Box>
+                        <Typography variant="body2" fontWeight="bold">
+                          Automated Scheduled Invoice Reminders
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Controls daily automatic reminder emails for overdue/due-soon invoices (synced with Notification Dispatch Rules).
+                        </Typography>
+                      </Box>
+                    }
+                  />
+                </Box>
 
-                {settings.length > 0 && (
-                  <Box sx={{ mb: 3 }}>
-                    <Typography variant="subtitle2" fontWeight="bold" color="text.primary" gutterBottom>
-                      Active System Environment Keys ({settings.length})
-                    </Typography>
-                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-                      {settings.map((s, idx) => (
-                        <Chip
-                          key={s.id || idx}
-                          label={`${s.settingKey || s.key || "key"}: ${s.settingValue || s.value || "default"}`}
-                          size="small"
-                          sx={{ fontWeight: "bold" }}
-                        />
-                      ))}
-                    </Box>
-                  </Box>
-                )}
-
-                <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+                <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 3 }}>
                   <Button
                     variant="contained"
-                    startIcon={<SaveIcon />}
+                    startIcon={savingGeneral ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
                     onClick={handleSaveSettings}
+                    disabled={savingGeneral}
                     sx={{ fontWeight: "bold", px: 3 }}
                   >
-                    Save Platform Settings
+                    {savingGeneral ? "Saving Settings..." : "Save Platform Settings"}
                   </Button>
+                </Box>
+
+                <Divider sx={{ my: 4 }} />
+
+                <Box>
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2, mb: 2 }}>
+                    <Box>
+                      <Typography variant="subtitle1" fontWeight="bold" color="text.primary">
+                        System Configuration Registry ({settings.length})
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        View, add, edit, or replace live database key-value configuration entries.
+                      </Typography>
+                    </Box>
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      startIcon={<AddIcon />}
+                      onClick={() => handleOpenRawSettingModal()}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      Add Setting Key
+                    </Button>
+                  </Box>
+
+                  <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2 }}>
+                    <Table size="small">
+                      <TableHead sx={{ bgcolor: "action.hover" }}>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 700 }}>Setting Key</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Group</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Value</TableCell>
+                          <TableCell sx={{ fontWeight: 700 }}>Description</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>Actions</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {settings
+                          .filter((s) => !(s.settingKey || "").endsWith("_html"))
+                          .map((s, idx) => {
+                            const keyStr = s.settingKey || s.key || `key-${idx}`;
+                            const valStr = s.settingValue ?? s.value ?? "";
+                            return (
+                              <TableRow key={s.id || keyStr} hover>
+                                <TableCell sx={{ fontFamily: "monospace", fontWeight: 600, fontSize: "0.8rem" }}>
+                                  {keyStr}
+                                </TableCell>
+                                <TableCell>
+                                  <Chip label={s.settingGroup || "GENERAL"} size="small" sx={{ fontWeight: 600, fontSize: "0.7rem" }} />
+                                </TableCell>
+                                <TableCell sx={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  {valStr}
+                                </TableCell>
+                                <TableCell sx={{ color: "text.secondary", fontSize: "0.8rem" }}>
+                                  {s.description || "—"}
+                                </TableCell>
+                                <TableCell align="right">
+                                  <IconButton size="small" onClick={() => handleOpenRawSettingModal(s)} title="Edit / Replace">
+                                    <EditOutlinedIcon fontSize="small" />
+                                  </IconButton>
+                                  {s.editable !== false && (
+                                    <IconButton size="small" color="error" onClick={() => handleDeleteRawSetting(keyStr)} title="Delete">
+                                      <DeleteOutlineIcon fontSize="small" />
+                                    </IconButton>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
                 </Box>
               </CardContent>
             </Card>
@@ -423,9 +631,9 @@ export default function SettingsPage() {
                       POSTGRESQL & FLYWAY SCHEMA
                     </Typography>
                     <Typography variant="h4" fontWeight={800} color="info.main" sx={{ my: 1 }}>
-                      v61
+                      Flyway Active
                     </Typography>
-                    <Chip label="SCHEMA UP TO DATE" size="small" color="info" sx={{ fontWeight: 700 }} />
+                    <Chip label="VALIDATED ON STARTUP" size="small" color="info" sx={{ fontWeight: 700 }} />
                   </Card>
                 </Box>
               </CardContent>
@@ -633,6 +841,52 @@ export default function SettingsPage() {
         </>
       )}
 
+      {/* Add / Edit / Replace Setting Key Modal */}
+      <Dialog open={settingModalOpen} onClose={() => setSettingModalOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>
+          Edit / Replace System Setting
+        </DialogTitle>
+        <DialogContent sx={{ display: "grid", gap: 2.5, pt: "16px !important" }}>
+          <TextField
+            label="Setting Key"
+            value={editingSettingKey}
+            onChange={(e) => setEditingSettingKey(e.target.value)}
+            placeholder="e.g. app.company_tagline"
+            fullWidth
+            required
+          />
+          <TextField
+            label="Setting Value"
+            value={editingSettingValue}
+            onChange={(e) => setEditingSettingValue(e.target.value)}
+            fullWidth
+            multiline
+            rows={2}
+          />
+          <TextField
+            label="Group"
+            value={editingSettingGroup}
+            onChange={(e) => setEditingSettingGroup(e.target.value)}
+            fullWidth
+          />
+          <TextField
+            label="Description"
+            value={editingSettingDesc}
+            onChange={(e) => setEditingSettingDesc(e.target.value)}
+            fullWidth
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={() => setSettingModalOpen(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleSaveRawSetting}
+            disabled={!editingSettingKey.trim() || savingRawSetting}
+          >
+            {savingRawSetting ? "Saving..." : "Save & Replace"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </PageLayout>
   );
 }
