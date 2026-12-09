@@ -5,6 +5,8 @@ const REFRESH_TOKEN_KEY = "crm_refresh_token";
 const EXPIRY_KEY = "crm_session_expiry";
 const SESSION_EVENT_KEY = "crm_session_event";
 
+const PUBLIC_AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/verify-email"];
+
 const decodeJwtPayload = (token: string): Record<string, any> | undefined => {
   try {
     const [, payload] = token.split(".");
@@ -32,12 +34,15 @@ const publishAuthEvent = (event: AuthEventType): void => {
   localStorage.setItem(SESSION_EVENT_KEY, JSON.stringify({ event, timestamp: Date.now() }));
 };
 
+let redirectingToLogin = false;
+
 export const sessionService = {
   getAccessToken(): string | null {
     return localStorage.getItem(ACCESS_TOKEN_KEY);
   },
 
   setAccessToken(accessToken: string): void {
+    redirectingToLogin = false;
     localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
     const expiry = getExpiryFromToken(accessToken);
     if (expiry) {
@@ -62,11 +67,11 @@ export const sessionService = {
     publishAuthEvent("LOGIN");
   },
 
-  clearSession(): void {
+  clearSession(event: AuthEventType = "LOGOUT"): void {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(EXPIRY_KEY);
-    publishAuthEvent("LOGOUT");
+    publishAuthEvent(event);
   },
 
   clear(): void {
@@ -75,18 +80,27 @@ export const sessionService = {
 
   getExpiry(): Date | null {
     const raw = localStorage.getItem(EXPIRY_KEY);
-    if (!raw) {
+    if (raw) {
+      const date = new Date(raw);
+      if (!Number.isNaN(date.getTime())) {
+        return date;
+      }
+    }
+    const token = this.getAccessToken();
+    if (!token) {
       return null;
     }
-
-    const date = new Date(raw);
-    return Number.isNaN(date.getTime()) ? null : date;
+    return getExpiryFromToken(token) ?? null;
   },
 
   isExpired(): boolean {
+    const token = this.getAccessToken();
+    if (!token) {
+      return true;
+    }
     const expiry = this.getExpiry();
     if (!expiry) {
-      return false;
+      return true;
     }
     return expiry.getTime() <= Date.now();
   },
@@ -95,14 +109,25 @@ export const sessionService = {
     return Boolean(this.getAccessToken()) && !this.isExpired();
   },
 
+  isPublicAuthRoute(pathname: string = typeof window !== "undefined" ? window.location.pathname : ""): boolean {
+    return PUBLIC_AUTH_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  },
+
+  redirectToLogin(): void {
+    if (typeof window === "undefined") return;
+    if (this.isPublicAuthRoute(window.location.pathname) || redirectingToLogin) {
+      return;
+    }
+    redirectingToLogin = true;
+    window.location.replace("/login");
+  },
+
   async refresh(): Promise<string> {
     const refreshToken = this.getRefreshToken();
     if (!refreshToken) {
       return Promise.reject(new Error("Refresh token is not available."));
     }
 
-    // Refresh token endpoint is not currently declared in the OpenAPI spec.
-    // This method is intentionally prepared for the backend refresh flow once the API is available.
     return Promise.reject(new Error("Refresh endpoint is not configured."));
   },
 };

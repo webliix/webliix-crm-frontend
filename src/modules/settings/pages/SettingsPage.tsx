@@ -40,6 +40,7 @@ import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddIcon from "@mui/icons-material/Add";
+import ViewCarouselOutlinedIcon from "@mui/icons-material/ViewCarouselOutlined";
 
 import { PageLayout } from "@/shared/components/ui/layout";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
@@ -48,6 +49,7 @@ import { env } from "@/config/env";
 import { CURRENCY_OPTIONS, TIMEZONE_OPTIONS } from "@/shared/constants/localization";
 import { EmailTemplatesManager } from "../components/EmailTemplatesManager";
 import { InvoiceTemplateAndFxManager } from "../components/InvoiceTemplateAndFxManager";
+import { HeroSectionManager } from "../components/HeroSectionManager";
 
 interface SystemSetting {
   id?: number;
@@ -91,7 +93,7 @@ export default function SettingsPage() {
   const [searchParams] = useSearchParams();
   const initialTabParam = searchParams.get("tab");
   const initialTab = initialTabParam ? parseInt(initialTabParam, 10) : 0;
-  const [tabIndex, setTabIndex] = useState(!isNaN(initialTab) && initialTab >= 0 && initialTab <= 6 ? initialTab : 0);
+  const [tabIndex, setTabIndex] = useState(!isNaN(initialTab) && initialTab >= 0 && initialTab <= 7 ? initialTab : 0);
   const [loading, setLoading] = useState(true);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -348,6 +350,7 @@ export default function SettingsPage() {
           <Tab icon={<EmailIcon sx={{ fontSize: 18, mr: 1 }} />} iconPosition="start" label="Email Templates & Formats" />
           <Tab icon={<NotificationsActiveIcon sx={{ fontSize: 18, mr: 1 }} />} iconPosition="start" label="Notification & Email Dispatch" />
           <Tab icon={<ReceiptLongOutlinedIcon sx={{ fontSize: 18, mr: 1 }} />} iconPosition="start" label="Invoice Template & FX Rates" />
+          <Tab icon={<ViewCarouselOutlinedIcon sx={{ fontSize: 18, mr: 1 }} />} iconPosition="start" label="Public Hero CMS" />
         </Tabs>
       </Box>
 
@@ -844,6 +847,9 @@ export default function SettingsPage() {
 
           {/* Tab 6: Invoice Template & FX Rates */}
           {tabIndex === 6 && <InvoiceTemplateAndFxManager />}
+
+          {/* Tab 7: Public Homepage Hero Section CMS */}
+          {tabIndex === 7 && <HeroSectionManager />}
         </>
       )}
 

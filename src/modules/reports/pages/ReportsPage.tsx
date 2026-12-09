@@ -108,7 +108,7 @@ export default function ReportsPage() {
   return (
     <PageLayout
       title="Financial Reports"
-      subtitle="Consolidated INR overview of revenue, FX-converted international invoices, expenses, and net profit"
+      subtitle="Consolidated INR overview of recorded revenue, expenses, and net profit without conversion"
     >
       {loading ? (
         <Box sx={{ py: 6, textAlign: "center" }}>

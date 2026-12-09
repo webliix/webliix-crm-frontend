@@ -1,9 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useAppDispatch } from "@/app/store/redux";
 import { handleUnauthorized } from "@/shared/errors/handleUnauthorized";
 import { sessionService } from "@/shared/security/session.service";
 import { authEvents, type AuthEventType } from "@/shared/security/auth-events";
-import { SessionExpiredDialog } from "@/shared/components/session/SessionExpiredDialog";
 
 const SESSION_EVENT_KEY = "crm_session_event";
 
@@ -13,65 +12,64 @@ interface Props {
 
 export function SessionProvider({ children }: Props) {
   const dispatch = useAppDispatch();
-  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
-    const handleAuthEvent = (event: AuthEventType) => {
-      if (event === "SESSION_EXPIRED" || event === "LOGOUT") {
-        setExpired(true);
+    const enforceAuthRedirect = () => {
+      if (sessionService.isPublicAuthRoute()) {
+        return;
+      }
+      if (!sessionService.isAuthenticated()) {
+        sessionService.clearSession("SESSION_EXPIRED");
+        handleUnauthorized(dispatch);
+        sessionService.redirectToLogin();
       }
     };
 
-    const unsubscribe = authEvents.subscribe(handleAuthEvent);
-    return unsubscribe;
-  }, []);
+    const handleAuthEvent = (event: AuthEventType) => {
+      if (event === "SESSION_EXPIRED" || event === "LOGOUT") {
+        handleUnauthorized(dispatch);
+        sessionService.redirectToLogin();
+      }
+    };
 
-  useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.storageArea !== window.localStorage || event.key !== SESSION_EVENT_KEY) {
         return;
       }
-
       try {
         const payload = event.newValue ? JSON.parse(event.newValue) : null;
         if (payload?.event === "SESSION_EXPIRED" || payload?.event === "LOGOUT") {
-          setExpired(true);
           handleUnauthorized(dispatch);
+          sessionService.redirectToLogin();
         }
       } catch {
-        // Ignore malformed session sync events.
+        // Ignore malformed cross-tab event.
       }
     };
 
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [dispatch]);
-
-  useEffect(() => {
-    if (sessionService.isExpired()) {
-      setExpired(true);
-      handleUnauthorized(dispatch);
-    }
-
-    const interval = window.setInterval(() => {
-      if (sessionService.isExpired()) {
-        setExpired(true);
-        handleUnauthorized(dispatch);
+    const onFocusOrVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
       }
-    }, 30_000);
+      enforceAuthRedirect();
+    };
 
-    return () => window.clearInterval(interval);
+    enforceAuthRedirect();
+
+    const unsubscribe = authEvents.subscribe(handleAuthEvent);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    const interval = window.setInterval(enforceAuthRedirect, 30_000);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.clearInterval(interval);
+    };
   }, [dispatch]);
 
-  const handleLoginRedirect = () => {
-    setExpired(false);
-    window.location.assign("/login");
-  };
-
-  return (
-    <>
-      {children}
-      <SessionExpiredDialog open={expired} onClose={handleLoginRedirect} />
-    </>
-  );
+  return <>{children}</>;
 }

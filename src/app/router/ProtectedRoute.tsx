@@ -4,7 +4,8 @@ import { useAppSelector, useAppDispatch } from "@/app/store/redux";
 import { LoadingScreen } from "@/shared/components/ui";
 import { selectAuth } from "@/modules/auth/store/selectors";
 import { useCurrentUser } from "@/modules/auth/hooks/useCurrentUser";
-import { setUser } from "@/modules/auth/store/authSlice";
+import { setUser, logout } from "@/modules/auth/store/authSlice";
+import { sessionService } from "@/shared/security/session.service";
 
 interface Props {
   children: ReactNode;
@@ -13,8 +14,16 @@ interface Props {
 export function ProtectedRoute({ children }: Props) {
   const dispatch = useAppDispatch();
   const { accessToken, user, loading } = useAppSelector(selectAuth);
+  const hasValidSession = Boolean(accessToken) && sessionService.isAuthenticated();
 
-  const { data: currentUser, isLoading: isUserLoading, isError } = useCurrentUser();
+  const { data: currentUser, isLoading: isUserLoading, isError } = useCurrentUser(hasValidSession);
+
+  useEffect(() => {
+    if (!hasValidSession) {
+      sessionService.clearSession("SESSION_EXPIRED");
+      dispatch(logout());
+    }
+  }, [hasValidSession, dispatch]);
 
   useEffect(() => {
     if (currentUser && !user) {
@@ -22,16 +31,19 @@ export function ProtectedRoute({ children }: Props) {
     }
   }, [currentUser, user, dispatch]);
 
-  if (loading) {
-    return <LoadingScreen message="Restoring session..." />;
-  }
+  useEffect(() => {
+    if (isError) {
+      sessionService.clearSession("SESSION_EXPIRED");
+      dispatch(logout());
+    }
+  }, [isError, dispatch]);
 
-  if (!accessToken) {
+  if (!hasValidSession) {
     return <Navigate to="/login" replace />;
   }
 
-  if (isUserLoading && !user) {
-    return <LoadingScreen message="Authorizing permissions..." />;
+  if (loading || (isUserLoading && !user)) {
+    return <LoadingScreen message="Verifying workspace session..." />;
   }
 
   if (isError && !user) {

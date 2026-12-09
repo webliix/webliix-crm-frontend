@@ -690,18 +690,13 @@ export default function InvoiceListPage() {
                       {invoice.dueDate ? new Date(invoice.dueDate).toLocaleDateString() : "—"}
                     </TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>
-                      {formatCurrency(invoice.totalAmount || 0, invoice.currency || "INR")}
-                      {(invoice.currency || "INR").toUpperCase() !== "INR" && invoice.inrTotalAmount != null && (
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          ≈ {formatCurrency(invoice.inrTotalAmount, "INR")}
-                        </Typography>
-                      )}
+                      {formatCurrency(invoice.totalAmount || 0, "INR")}
                     </TableCell>
                     <TableCell sx={{ color: tokens.colors.success[700], fontWeight: 600 }}>
-                      {formatCurrency(invoice.paidAmount || 0, invoice.currency || "INR")}
+                      {formatCurrency(invoice.paidAmount || 0, "INR")}
                     </TableCell>
                     <TableCell sx={{ color: (invoice.pendingAmount || 0) > 0 ? tokens.colors.warning[700] : "text.secondary", fontWeight: 600 }}>
-                      {formatCurrency(invoice.pendingAmount || 0, invoice.currency || "INR")}
+                      {formatCurrency(invoice.pendingAmount || 0, "INR")}
                     </TableCell>
                     <TableCell>{getStatusChip(invoice.status)}</TableCell>
                     <TableCell sx={{ textAlign: "right" }}>
@@ -865,16 +860,15 @@ export default function InvoiceListPage() {
             </Box>
           )}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: invoiceCurrency !== "INR" ? "1fr 1fr 1fr 1fr" : "1fr 1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               select
-              label="Invoice Currency"
+              label="Customer Display Currency"
               size="small"
               value={invoiceCurrency}
               onChange={(e) => {
-                const nextCur = e.target.value;
-                setInvoiceCurrency(nextCur);
-                setInvoiceCustomRate(nextCur !== "INR" && fxRates[nextCur] ? String(fxRates[nextCur]) : "");
+                setInvoiceCurrency(e.target.value);
+                setInvoiceCustomRate("");
               }}
             >
               {CURRENCY_OPTIONS.map((c) => (
@@ -883,18 +877,6 @@ export default function InvoiceListPage() {
                 </MenuItem>
               ))}
             </TextField>
-            {invoiceCurrency !== "INR" && (
-              <TextField
-                label={`1 ${invoiceCurrency} = INR`}
-                type="number"
-                size="small"
-                inputProps={{ step: "0.01", min: "0.01" }}
-                placeholder={String(fxRates[invoiceCurrency] || 85)}
-                value={invoiceCustomRate}
-                onChange={(e) => setInvoiceCustomRate(e.target.value)}
-                helperText="Locks historical rate on issue"
-              />
-            )}
             <TextField
               label="Issue Date"
               type="date"
@@ -993,16 +975,11 @@ export default function InvoiceListPage() {
           <Box sx={{ p: 2, bgcolor: tokens.colors.primary[50], borderRadius: 2, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
             <Box>
               <Typography variant="subtitle1" fontWeight="bold" color={tokens.colors.primary.main}>
-                Total Invoice Amount ({invoiceCurrency})
+                Total Invoice Amount (INR — No Conversion)
               </Typography>
-              {invoiceCurrency !== "INR" && (
-                <Typography variant="caption" color="text.secondary" fontWeight={600}>
-                  Consolidated INR Equivalent: ≈ {formatCurrency(invoiceTotal * (Number(invoiceCustomRate) || fxRates[invoiceCurrency] || 85), "INR")}
-                </Typography>
-              )}
             </Box>
             <Typography variant="h5" fontWeight="bold" color={tokens.colors.primary.main}>
-              {formatCurrency(invoiceTotal, invoiceCurrency)}
+              {formatCurrency(invoiceTotal, "INR")}
             </Typography>
           </Box>
         </DialogContent>
@@ -1035,18 +1012,18 @@ export default function InvoiceListPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              Total Invoice: <strong>{formatCurrency(paymentInvoice?.totalAmount || 0, paymentInvoice?.currency || "INR")}</strong>
+              Total Invoice: <strong>{formatCurrency(paymentInvoice?.totalAmount || 0, "INR")}</strong>
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Already Paid: <strong>{formatCurrency(paymentInvoice?.paidAmount || 0, paymentInvoice?.currency || "INR")}</strong>
+              Already Paid: <strong>{formatCurrency(paymentInvoice?.paidAmount || 0, "INR")}</strong>
             </Typography>
             <Typography variant="body2" fontWeight="bold" color="warning.main">
-              Pending Balance: {formatCurrency(paymentInvoice?.pendingAmount || 0, paymentInvoice?.currency || "INR")}
+              Pending Balance: {formatCurrency(paymentInvoice?.pendingAmount || 0, "INR")}
             </Typography>
           </Box>
 
           <TextField
-            label={`Payment Amount (${paymentInvoice?.currency || "INR"})`}
+            label="Payment Amount (₹)"
             type="number"
             fullWidth
             size="small"
@@ -1117,7 +1094,7 @@ export default function InvoiceListPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {editError && <Alert severity="error">{editError}</Alert>}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: editCurrency !== "INR" ? "1fr 1fr 1fr 1fr" : "1fr 1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               select
               label="Invoice Status"
@@ -1142,9 +1119,8 @@ export default function InvoiceListPage() {
               size="small"
               value={editCurrency}
               onChange={(e) => {
-                const nextCur = e.target.value;
-                setEditCurrency(nextCur);
-                setEditCustomRate(nextCur !== "INR" && fxRates[nextCur] ? String(fxRates[nextCur]) : "");
+                setEditCurrency(e.target.value);
+                setEditCustomRate("");
               }}
             >
               {CURRENCY_OPTIONS.map((c) => (
@@ -1154,21 +1130,8 @@ export default function InvoiceListPage() {
               ))}
             </TextField>
 
-            {editCurrency !== "INR" && (
-              <TextField
-                label={`1 ${editCurrency} = INR`}
-                type="number"
-                fullWidth
-                size="small"
-                inputProps={{ step: "0.01", min: "0.01" }}
-                value={editCustomRate}
-                onChange={(e) => setEditCustomRate(e.target.value)}
-                helperText="Locked FX rate"
-              />
-            )}
-
             <TextField
-              label={`Recorded Paid Amount (${getCurrencySymbol(editCurrency).trim()})`}
+              label="Recorded Paid Amount (₹)"
               type="number"
               fullWidth
               size="small"

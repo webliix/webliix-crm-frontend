@@ -42,6 +42,8 @@ import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddIcon from "@mui/icons-material/Add";
 import QrCode2Icon from "@mui/icons-material/QrCode2";
+import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
+import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 
 import { PageLayout } from "@/shared/components/ui/layout";
 import { AppCard } from "@/shared/components/ui/card";
@@ -56,6 +58,7 @@ import { tokens } from "@/theme/tokens";
 import { profileApi, type ApiTokenRecord, type UserSessionRecord, type LoginActivityRecord } from "@/modules/profile/services/profileApi";
 import { userNotificationApi } from "@/shared/notifications/userNotificationApi";
 import { formatDateTime, formatRelativeTime } from "@/shared/utils/formatters";
+import { sessionService } from "@/shared/security/session.service";
 
 interface ProfileFormData {
   firstName: string;
@@ -115,6 +118,7 @@ export default function ProfilePage() {
   const [activeSessions, setActiveSessions] = useState<UserSessionRecord[]>([]);
   const [loginActivity, setLoginActivity] = useState<LoginActivityRecord[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
 
   const {
     register: registerProfile,
@@ -149,6 +153,7 @@ export default function ProfilePage() {
 
   const loadSessionsAndActivity = async () => {
     setSessionsLoading(true);
+    setSessionsError(null);
     try {
       const [sessions, activity] = await Promise.all([
         profileApi.getActiveSessions(),
@@ -156,8 +161,8 @@ export default function ProfilePage() {
       ]);
       setActiveSessions(sessions || []);
       setLoginActivity(activity || []);
-    } catch (_) {
-      // ignore fallback
+    } catch (err: any) {
+      setSessionsError(err?.message || "Unable to fetch active sessions right now.");
     } finally {
       setSessionsLoading(false);
     }
@@ -284,9 +289,15 @@ export default function ProfilePage() {
     }
   };
 
-  const handleRevokeSession = async (id: number) => {
+  const handleRevokeSession = async (id: number, isCurrent = false) => {
     try {
       await profileApi.revokeSession(id);
+      if (isCurrent) {
+        notificationService.info("Current session terminated. Logging out...");
+        sessionService.clearSession("LOGOUT");
+        sessionService.redirectToLogin();
+        return;
+      }
       setActiveSessions((prev) => prev.filter((s) => s.id !== id));
       notificationService.success("Session terminated cleanly");
     } catch {
@@ -1028,10 +1039,18 @@ export default function ProfilePage() {
                     </Box>
                   </Box>
 
+                  {sessionsError && (
+                    <AppCard padding="sm" cardVariant="outlined" sx={{ mb: 2, borderColor: tokens.colors.error.main }}>
+                      <Typography variant="body2" color="error.main" fontWeight={600}>
+                        {sessionsError}
+                      </Typography>
+                    </AppCard>
+                  )}
+
                   {activeSessions.length === 0 ? (
                     <AppCard padding="md" cardVariant="outlined">
                       <Typography variant="body2" color="text.secondary">
-                        No tracked sessions found yet for older logins. Log in again to bind a tracked session ID.
+                        No tracked active sessions found yet. Sign out and sign back in to register this browser session.
                       </Typography>
                     </AppCard>
                   ) : (
@@ -1049,21 +1068,26 @@ export default function ProfilePage() {
                                   <Chip label={sess.portal || "CRM"} size="small" variant="outlined" sx={{ fontWeight: 700, fontSize: 11 }} />
                                   {sess.current && <AppStatusChip status="CURRENT SESSION" statusType="success" />}
                                 </Box>
-                                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-                                  IP: {sess.ipAddress || "Unknown"} • Logged in {formatDateTime(sess.loginAt)} • Last active {formatRelativeTime(sess.lastActiveAt)}
-                                </Typography>
+                                <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1.5, mt: 0.5 }}>
+                                  <Typography variant="caption" color="text.secondary" sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}>
+                                    <LocationOnOutlinedIcon sx={{ fontSize: 14, color: tokens.colors.primary.main }} />
+                                    {sess.location || "Network Location"}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary">
+                                    • IP: {sess.ipAddress || "Unknown"} • Logged in {formatDateTime(sess.loginAt)} • Active {formatRelativeTime(sess.lastActiveAt)}
+                                  </Typography>
+                                </Box>
                               </Box>
                             </Box>
 
-                            {!sess.current && (
-                              <AppButton
-                                size="small"
-                                color="error"
-                                onClick={() => handleRevokeSession(sess.id)}
-                              >
-                                Terminate Session
-                              </AppButton>
-                            )}
+                            <AppButton
+                              size="small"
+                              color="error"
+                              startIcon={sess.current ? <LogoutOutlinedIcon sx={{ fontSize: 15 }} /> : undefined}
+                              onClick={() => handleRevokeSession(sess.id, sess.current)}
+                            >
+                              {sess.current ? "Log Out & Terminate" : "Terminate Session"}
+                            </AppButton>
                           </Box>
                         </AppCard>
                       ))}

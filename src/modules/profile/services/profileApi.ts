@@ -37,6 +37,7 @@ export interface UserSessionRecord {
   browser: string;
   os: string;
   ipAddress: string;
+  location?: string;
   loginAt: string;
   lastActiveAt: string;
   expiresAt?: string;
