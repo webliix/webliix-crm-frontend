@@ -58,6 +58,8 @@ export default function InvoiceListPage() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | "">("");
   const [selectedProjectId, setSelectedProjectId] = useState<number | "">("");
   const [invoiceCurrency, setInvoiceCurrency] = useState<string>("INR");
+  const [invoiceCustomRate, setInvoiceCustomRate] = useState<string>("");
+  const [fxRates, setFxRates] = useState<Record<string, number>>({ INR: 1, USD: 85, EUR: 92, GBP: 108, AED: 23.15, AUD: 55, CAD: 61.5, SGD: 63.5 });
   const [selectedProjectBilling, setSelectedProjectBilling] = useState<any>(null);
   const [loadingProjectBilling, setLoadingProjectBilling] = useState<boolean>(false);
   const [issueDate, setIssueDate] = useState<string>(new Date().toISOString().split("T")[0]);
@@ -77,6 +79,7 @@ export default function InvoiceListPage() {
   const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string>("");
   const [editStatus, setEditStatus] = useState<string>("DRAFT");
   const [editCurrency, setEditCurrency] = useState<string>("INR");
+  const [editCustomRate, setEditCustomRate] = useState<string>("");
   const [editPaidAmount, setEditPaidAmount] = useState<number>(0);
   const [editIssueDate, setEditIssueDate] = useState<string>("");
   const [editDueDate, setEditDueDate] = useState<string>("");
@@ -118,22 +121,60 @@ export default function InvoiceListPage() {
     }
   };
 
-  const handleOpenEdit = (inv: InvoiceItem) => {
+  const handleOpenEdit = async (inv: InvoiceItem) => {
     setEditingInvoiceId(inv.id);
     setEditingInvoiceNumber(inv.invoiceNumber);
     setEditStatus(inv.status || "DRAFT");
-    setEditCurrency((inv.currency || "INR").toUpperCase());
+    const cur = (inv.currency || "INR").toUpperCase();
+    setEditCurrency(cur);
+    setEditCustomRate(
+      cur !== "INR" && inv.exchangeRateToInr ? String(inv.exchangeRateToInr) : (cur !== "INR" && fxRates[cur] ? String(fxRates[cur]) : "")
+    );
     setEditPaidAmount(inv.paidAmount || 0);
     setEditIssueDate(inv.issueDate ? inv.issueDate.split("T")[0] : "");
     setEditDueDate(inv.dueDate ? inv.dueDate.split("T")[0] : "");
     setEditNotes(inv.notes || "");
-    setEditTax(0);
-    setEditDiscount(0);
-    setEditItems([
-      { itemName: "Consulting & Deliverables", description: "", quantity: 1, unitPrice: inv.totalAmount || 0 },
-    ]);
+    setEditTax(inv.taxAmount || 0);
+    setEditDiscount(inv.discountAmount || 0);
+    setEditItems(
+      inv.items && inv.items.length > 0
+        ? inv.items.map((it) => ({
+            itemName: it.itemName || "Consulting & Deliverables",
+            description: it.description || "",
+            quantity: Number(it.quantity) || 1,
+            unitPrice: Number(it.unitPrice) || 0,
+          }))
+        : [{ itemName: inv.projectName || "Consulting & Deliverables", description: "", quantity: 1, unitPrice: inv.subtotal || inv.totalAmount || 0 }]
+    );
     setEditError(null);
     setEditDialogOpen(true);
+
+    try {
+      const full = await invoiceApi.getInvoice(inv.id);
+      if (full) {
+        const fullCur = (full.currency || cur).toUpperCase();
+        setEditCurrency(fullCur);
+        setEditCustomRate(
+          fullCur !== "INR" && full.exchangeRateToInr
+            ? String(full.exchangeRateToInr)
+            : (fullCur !== "INR" && fxRates[fullCur] ? String(fxRates[fullCur]) : "")
+        );
+        setEditTax(full.taxAmount || 0);
+        setEditDiscount(full.discountAmount || 0);
+        if (full.items && full.items.length > 0) {
+          setEditItems(
+            full.items.map((it) => ({
+              itemName: it.itemName || "Consulting & Deliverables",
+              description: it.description || "",
+              quantity: Number(it.quantity) || 1,
+              unitPrice: Number(it.unitPrice) || 0,
+            }))
+          );
+        }
+      }
+    } catch {
+      // keep existing fields if background detail fetch fails
+    }
   };
 
   const handleAddEditItem = () => {
@@ -160,6 +201,10 @@ export default function InvoiceListPage() {
       const updated = await invoiceApi.updateInvoice(editingInvoiceId, {
         status: editStatus,
         currency: editCurrency,
+        exchangeRateToInr:
+          editCurrency !== "INR" && editCustomRate && Number(editCustomRate) > 0
+            ? Number(editCustomRate)
+            : undefined,
         paidAmount: Number(editPaidAmount) || 0,
         issueDate: editIssueDate || undefined,
         dueDate: editDueDate || undefined,
@@ -215,12 +260,13 @@ export default function InvoiceListPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [resInv, resCust, resProj, resDash, resTpl] = await Promise.allSettled([
+      const [resInv, resCust, resProj, resDash, resTpl, resFx] = await Promise.allSettled([
         invoiceApi.getInvoices(page, rowsPerPage),
         customerService.getAllCustomers().catch(() => []),
         projectApi.getProjects(0, 50).catch(() => ({ content: [], totalElements: 0 })),
         invoiceApi.getDashboard().catch(() => null),
         invoiceApi.getTemplate().catch(() => null),
+        invoiceApi.getExchangeRates().catch(() => null),
       ]);
 
       if (resInv.status === "fulfilled" && resInv.value) {
@@ -238,6 +284,9 @@ export default function InvoiceListPage() {
       }
       if (resTpl.status === "fulfilled" && resTpl.value) {
         setInvoiceTemplate(resTpl.value);
+      }
+      if (resFx.status === "fulfilled" && resFx.value?.ratesToInr) {
+        setFxRates(resFx.value.ratesToInr);
       }
     } catch (err) {
       console.error("Failed to load invoices data:", err);
@@ -410,6 +459,10 @@ export default function InvoiceListPage() {
         customerId: Number(selectedCustomerId),
         projectId: selectedProjectId ? Number(selectedProjectId) : undefined,
         currency: invoiceCurrency,
+        exchangeRateToInr:
+          invoiceCurrency !== "INR" && invoiceCustomRate && Number(invoiceCustomRate) > 0
+            ? Number(invoiceCustomRate)
+            : undefined,
         issueDate: issueDate || undefined,
         dueDate: dueDate || undefined,
         items: invoiceItems,
@@ -812,13 +865,17 @@ export default function InvoiceListPage() {
             </Box>
           )}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: invoiceCurrency !== "INR" ? "1fr 1fr 1fr 1fr" : "1fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               select
               label="Invoice Currency"
               size="small"
               value={invoiceCurrency}
-              onChange={(e) => setInvoiceCurrency(e.target.value)}
+              onChange={(e) => {
+                const nextCur = e.target.value;
+                setInvoiceCurrency(nextCur);
+                setInvoiceCustomRate(nextCur !== "INR" && fxRates[nextCur] ? String(fxRates[nextCur]) : "");
+              }}
             >
               {CURRENCY_OPTIONS.map((c) => (
                 <MenuItem key={c.code} value={c.code}>
@@ -826,6 +883,18 @@ export default function InvoiceListPage() {
                 </MenuItem>
               ))}
             </TextField>
+            {invoiceCurrency !== "INR" && (
+              <TextField
+                label={`1 ${invoiceCurrency} = INR`}
+                type="number"
+                size="small"
+                inputProps={{ step: "0.01", min: "0.01" }}
+                placeholder={String(fxRates[invoiceCurrency] || 85)}
+                value={invoiceCustomRate}
+                onChange={(e) => setInvoiceCustomRate(e.target.value)}
+                helperText="Locks historical rate on issue"
+              />
+            )}
             <TextField
               label="Issue Date"
               type="date"
@@ -921,10 +990,17 @@ export default function InvoiceListPage() {
             onChange={(e) => setNotes(e.target.value)}
           />
 
-          <Box sx={{ p: 2, bgcolor: tokens.colors.primary[50], borderRadius: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <Typography variant="subtitle1" fontWeight="bold" color={tokens.colors.primary.main}>
-              Total Invoice Amount ({invoiceCurrency})
-            </Typography>
+          <Box sx={{ p: 2, bgcolor: tokens.colors.primary[50], borderRadius: 2, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+            <Box>
+              <Typography variant="subtitle1" fontWeight="bold" color={tokens.colors.primary.main}>
+                Total Invoice Amount ({invoiceCurrency})
+              </Typography>
+              {invoiceCurrency !== "INR" && (
+                <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                  Consolidated INR Equivalent: ≈ {formatCurrency(invoiceTotal * (Number(invoiceCustomRate) || fxRates[invoiceCurrency] || 85), "INR")}
+                </Typography>
+              )}
+            </Box>
             <Typography variant="h5" fontWeight="bold" color={tokens.colors.primary.main}>
               {formatCurrency(invoiceTotal, invoiceCurrency)}
             </Typography>
@@ -1041,7 +1117,7 @@ export default function InvoiceListPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {editError && <Alert severity="error">{editError}</Alert>}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: editCurrency !== "INR" ? "1fr 1fr 1fr 1fr" : "1fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               select
               label="Invoice Status"
@@ -1065,7 +1141,11 @@ export default function InvoiceListPage() {
               fullWidth
               size="small"
               value={editCurrency}
-              onChange={(e) => setEditCurrency(e.target.value)}
+              onChange={(e) => {
+                const nextCur = e.target.value;
+                setEditCurrency(nextCur);
+                setEditCustomRate(nextCur !== "INR" && fxRates[nextCur] ? String(fxRates[nextCur]) : "");
+              }}
             >
               {CURRENCY_OPTIONS.map((c) => (
                 <MenuItem key={c.code} value={c.code}>
@@ -1073,6 +1153,19 @@ export default function InvoiceListPage() {
                 </MenuItem>
               ))}
             </TextField>
+
+            {editCurrency !== "INR" && (
+              <TextField
+                label={`1 ${editCurrency} = INR`}
+                type="number"
+                fullWidth
+                size="small"
+                inputProps={{ step: "0.01", min: "0.01" }}
+                value={editCustomRate}
+                onChange={(e) => setEditCustomRate(e.target.value)}
+                helperText="Locked FX rate"
+              />
+            )}
 
             <TextField
               label={`Recorded Paid Amount (${getCurrencySymbol(editCurrency).trim()})`}

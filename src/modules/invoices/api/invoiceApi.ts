@@ -56,6 +56,7 @@ export interface CreateInvoicePayload {
   customerId?: number;
   projectId?: number;
   currency?: string;
+  exchangeRateToInr?: number;
   issueDate?: string;
   dueDate?: string;
   taxAmount?: number;
@@ -375,6 +376,19 @@ export const invoiceApi = {
     return raw ? normalizeInvoice(raw) : null;
   },
 
+  async updateInvoiceCurrency(
+    id: number | string,
+    currency: string,
+    exchangeRateToInr?: number
+  ): Promise<InvoiceItem | null> {
+    const res = await http.patch(`/api/v1/invoices/${id}/currency`, {
+      currency,
+      exchangeRateToInr,
+    });
+    const raw = res.data?.data ?? res.data;
+    return raw ? normalizeInvoice(raw) : null;
+  },
+
   async deleteInvoice(id: number | string): Promise<boolean> {
     try {
       await http.delete(`/api/v1/invoices/${id}`);
@@ -435,6 +449,11 @@ export const invoiceApi = {
     autoFetchEnabled?: boolean;
   }): Promise<ExchangeRateConfig> {
     const res = await http.put(`/api/v1/invoices/exchange-rates`, payload);
+    return (res.data?.data ?? res.data) as ExchangeRateConfig;
+  },
+
+  async refreshExchangeRates(): Promise<ExchangeRateConfig> {
+    const res = await http.post(`/api/v1/invoices/exchange-rates/refresh`);
     return (res.data?.data ?? res.data) as ExchangeRateConfig;
   },
 };

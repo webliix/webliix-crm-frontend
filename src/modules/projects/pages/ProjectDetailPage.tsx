@@ -66,6 +66,7 @@ import type { StoredDocument } from "@/modules/documents/types/document.types";
 import { BrandLoader } from "@/shared/components/ui/feedback/BrandLoader";
 import { PageLayout } from "@/shared/components/ui/layout";
 import { formatCurrency, getCurrencySymbol } from "@/shared/utils/formatters";
+import { CURRENCY_OPTIONS } from "@/shared/constants/localization";
 
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -146,6 +147,7 @@ export default function ProjectDetailPage() {
   // Edit Project Dialog State
   const [editProjectDialogOpen, setEditProjectDialogOpen] = useState<boolean>(false);
   const [editProjectName, setEditProjectName] = useState<string>("");
+  const [editProjectCurrency, setEditProjectCurrency] = useState<string>("INR");
   const [editProjectBudget, setEditProjectBudget] = useState<number>(0);
   const [editProjectStatus, setEditProjectStatus] = useState<string>("IN_PROGRESS");
   const [editProjectPriority, setEditProjectPriority] = useState<string>("MEDIUM");
@@ -165,6 +167,7 @@ export default function ProjectDetailPage() {
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string>("");
   const [editInvoiceStatus, setEditInvoiceStatus] = useState<string>("DRAFT");
+  const [editInvoiceCurrency, setEditInvoiceCurrency] = useState<string>("INR");
   const [editInvoicePaidAmount, setEditInvoicePaidAmount] = useState<number>(0);
   const [editInvoiceIssueDate, setEditInvoiceIssueDate] = useState<string>("");
   const [editInvoiceDueDate, setEditInvoiceDueDate] = useState<string>("");
@@ -193,6 +196,7 @@ export default function ProjectDetailPage() {
   const handleOpenEditProject = () => {
     if (!project) return;
     setEditProjectName(project.projectName || "");
+    setEditProjectCurrency((projectBilling?.currency || project.currency || "INR").toUpperCase());
     setEditProjectBudget(project.budget || 0);
     setEditProjectStatus(project.status || "IN_PROGRESS");
     setEditProjectPriority(project.priority || "MEDIUM");
@@ -214,6 +218,7 @@ export default function ProjectDetailPage() {
     try {
       const updated = await projectApi.updateProject(id, {
         projectName: editProjectName.trim(),
+        currency: editProjectCurrency,
         budget: Number(editProjectBudget) || 0,
         status: editProjectStatus,
         priority: editProjectPriority,
@@ -254,21 +259,51 @@ export default function ProjectDetailPage() {
     }
   };
 
-  const handleOpenEditInvoice = (inv: InvoiceItem) => {
+  const handleOpenEditInvoice = async (inv: InvoiceItem) => {
     setEditingInvoiceId(inv.id);
     setEditingInvoiceNumber(inv.invoiceNumber);
     setEditInvoiceStatus(inv.status || "DRAFT");
+    const cur = (inv.currency || projectBilling?.currency || project?.currency || "INR").toUpperCase();
+    setEditInvoiceCurrency(cur);
     setEditInvoicePaidAmount(inv.paidAmount || 0);
     setEditInvoiceIssueDate(inv.issueDate ? inv.issueDate.split("T")[0] : "");
     setEditInvoiceDueDate(inv.dueDate ? inv.dueDate.split("T")[0] : "");
     setEditInvoiceNotes(inv.notes || "");
-    setEditInvoiceTax(0);
-    setEditInvoiceDiscount(0);
-    setEditInvoiceItems([
-      { itemName: "Project Deliverables / Services", description: "", quantity: 1, unitPrice: inv.totalAmount || 0 },
-    ]);
+    setEditInvoiceTax(inv.taxAmount || 0);
+    setEditInvoiceDiscount(inv.discountAmount || 0);
+    setEditInvoiceItems(
+      inv.items && inv.items.length > 0
+        ? inv.items.map((it) => ({
+            itemName: it.itemName || "Project Deliverables / Services",
+            description: it.description || "",
+            quantity: Number(it.quantity) || 1,
+            unitPrice: Number(it.unitPrice) || 0,
+          }))
+        : [{ itemName: "Project Deliverables / Services", description: "", quantity: 1, unitPrice: inv.subtotal || inv.totalAmount || 0 }]
+    );
     setEditInvoiceError(null);
     setEditInvoiceDialogOpen(true);
+
+    try {
+      const full = await invoiceApi.getInvoice(inv.id);
+      if (full) {
+        if (full.currency) setEditInvoiceCurrency(full.currency.toUpperCase());
+        setEditInvoiceTax(full.taxAmount || 0);
+        setEditInvoiceDiscount(full.discountAmount || 0);
+        if (full.items && full.items.length > 0) {
+          setEditInvoiceItems(
+            full.items.map((it) => ({
+              itemName: it.itemName || "Project Deliverables / Services",
+              description: it.description || "",
+              quantity: Number(it.quantity) || 1,
+              unitPrice: Number(it.unitPrice) || 0,
+            }))
+          );
+        }
+      }
+    } catch {
+      // keep preview items if fetch fails
+    }
   };
 
   const handleAddEditInvoiceItem = () => {
@@ -294,6 +329,7 @@ export default function ProjectDetailPage() {
     try {
       const updated = await invoiceApi.updateInvoice(editingInvoiceId, {
         status: editInvoiceStatus,
+        currency: editInvoiceCurrency,
         paidAmount: Number(editInvoicePaidAmount) || 0,
         issueDate: editInvoiceIssueDate || undefined,
         dueDate: editInvoiceDueDate || undefined,
@@ -2569,7 +2605,7 @@ export default function ProjectDetailPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {projectEditError && <Alert severity="error">{projectEditError}</Alert>}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               label="Project Title"
               required
@@ -2579,7 +2615,21 @@ export default function ProjectDetailPage() {
               onChange={(e) => setEditProjectName(e.target.value)}
             />
             <TextField
-              label={`Total Project Budget (${getCurrencySymbol(project.currency || "INR").trim()})`}
+              select
+              label="Contract Currency"
+              fullWidth
+              size="small"
+              value={editProjectCurrency}
+              onChange={(e) => setEditProjectCurrency(e.target.value)}
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <MenuItem key={c.code} value={c.code}>
+                  {c.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label={`Total Project Budget (${getCurrencySymbol(editProjectCurrency).trim()})`}
               type="number"
               required
               fullWidth
@@ -2721,7 +2771,7 @@ export default function ProjectDetailPage() {
         <DialogContent dividers sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {editInvoiceError && <Alert severity="error">{editInvoiceError}</Alert>}
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" }, gap: 2 }}>
             <TextField
               select
               label="Invoice Status"
@@ -2740,7 +2790,22 @@ export default function ProjectDetailPage() {
             </TextField>
 
             <TextField
-              label={`Recorded Paid Amount (${getCurrencySymbol(project.currency || "INR").trim()})`}
+              select
+              label="Currency"
+              fullWidth
+              size="small"
+              value={editInvoiceCurrency}
+              onChange={(e) => setEditInvoiceCurrency(e.target.value)}
+            >
+              {CURRENCY_OPTIONS.map((c) => (
+                <MenuItem key={c.code} value={c.code}>
+                  {c.label}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              label={`Recorded Paid Amount (${getCurrencySymbol(editInvoiceCurrency).trim()})`}
               type="number"
               fullWidth
               size="small"

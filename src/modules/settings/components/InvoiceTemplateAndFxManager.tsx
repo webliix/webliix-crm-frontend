@@ -209,6 +209,20 @@ export function InvoiceTemplateAndFxManager() {
     }
   };
 
+  const handleRefreshLiveFx = async () => {
+    setSavingFx(true);
+    setStatusMessage(null);
+    try {
+      const refreshed = await invoiceApi.refreshExchangeRates();
+      setFxConfig(refreshed);
+      setStatusMessage({ type: "success", text: "Live ECB market FX rates refreshed and synced." });
+    } catch (err: any) {
+      setStatusMessage({ type: "error", text: err?.response?.data?.message || "Failed to fetch live FX rates." });
+    } finally {
+      setSavingFx(false);
+    }
+  };
+
   if (loading) {
     return (
       <Card variant="outlined" sx={{ borderRadius: 2, p: 4, textAlign: "center" }}>
@@ -285,7 +299,16 @@ export function InvoiceTemplateAndFxManager() {
             ))}
           </Box>
 
-          <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 2.5 }}>
+          <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5, flexWrap: "wrap", mt: 2.5 }}>
+            <Button
+              variant="outlined"
+              onClick={handleRefreshLiveFx}
+              disabled={savingFx}
+              startIcon={<RestartAltIcon />}
+              sx={{ fontWeight: 700 }}
+            >
+              Refresh Live ECB Rates
+            </Button>
             <Button
               variant="contained"
               onClick={handleSaveFxRates}
